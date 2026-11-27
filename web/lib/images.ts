@@ -24,7 +24,11 @@ export function readImage(file: File): Promise<Attachment> {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error(`Cannot read ${file.name}.`));
     reader.onload = () =>
-      resolve({ name: file.name || "pasted.png", data: base64Of(String(reader.result)), url: URL.createObjectURL(file) });
+      resolve({
+        name: file.name || "pasted.png",
+        data: base64Of(String(reader.result)),
+        url: URL.createObjectURL(file),
+      });
     reader.readAsDataURL(file);
   });
 }

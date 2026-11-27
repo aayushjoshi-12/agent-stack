@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { formatWhen } from "@/lib/format";
 import type { TurnInfo } from "@/lib/api";
+import { formatWhen } from "@/lib/format";
 import { MODES } from "./HistoryPanel";
 
 export type RewindMode = (typeof MODES)[number];
@@ -31,6 +31,7 @@ export function RewindMenu({
   }, [turn]);
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset's default box would break the menu's layout
     <div
       ref={box}
       role="group"

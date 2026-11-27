@@ -1,0 +1,28 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!next-env.d.ts"] },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        // Effects here list ticks on purpose (usageTick, changeTick, text) to re-run, and run
+        // once on mount on purpose; the rule's fixes would stop refetches or add loops.
+        "useExhaustiveDependencies": "off"
+      },
+      "suspicious": {
+        // Index keys are used only on lists that are appended to, never reordered or filtered.
+        "noArrayIndexKey": "off"
+      },
+      "performance": {
+        // Images are blob: URLs fetched with the token; next/image cannot serve them.
+        "noImgElement": "off"
+      }
+    }
+  },
+  "javascript": { "formatter": { "quoteStyle": "double" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
+}

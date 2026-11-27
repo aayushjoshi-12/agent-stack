@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { api, ApiError, type Conn } from "@/lib/api";
+import { ApiError, api, type Conn } from "@/lib/api";
 
 export const DEFAULT_BASE = "http://127.0.0.1:8765";
 
@@ -16,7 +16,8 @@ export function Connect({ onConnected, initialError }: { onConnected: (c: Conn) 
     setBusy(true);
     setError("");
     try {
-      if (!(await api.health(conn.base))) throw new ApiError("Cannot reach the server. Start it with `agent-stack web`.", 0);
+      if (!(await api.health(conn.base)))
+        throw new ApiError("Cannot reach the server. Start it with `agent-stack web`.", 0);
       await api.sessions(conn); // proves the token before we keep it
       onConnected(conn);
     } catch (e) {
@@ -48,7 +49,16 @@ export function Connect({ onConnected, initialError }: { onConnected: (c: Conn) 
           <label htmlFor="base" className="font-bold">
             Server
           </label>
-          <input id="base" name="server" inputMode="url" value={base} onChange={(e) => setBase(e.target.value)} className="code box-flat w-full px-3 py-2" autoComplete="off" spellCheck={false} />
+          <input
+            id="base"
+            name="server"
+            inputMode="url"
+            value={base}
+            onChange={(e) => setBase(e.target.value)}
+            className="code box-flat w-full px-3 py-2"
+            autoComplete="off"
+            spellCheck={false}
+          />
         </div>
         <div className="space-y-1">
           <label htmlFor="token" className="font-bold">
@@ -63,6 +73,7 @@ export function Connect({ onConnected, initialError }: { onConnected: (c: Conn) 
             className="code box-flat w-full px-3 py-2"
             autoComplete="off"
             spellCheck={false}
+            // biome-ignore lint/a11y/noAutofocus: the token field is the only thing on the connect screen
             autoFocus
           />
         </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { formatWhen } from "@/lib/format";
 import { useState } from "react";
 import type { SessionSummary } from "@/lib/api";
+import { formatWhen } from "@/lib/format";
 
 export function Sidebar({
   sessions,
@@ -60,6 +60,7 @@ export function Sidebar({
                   </label>
                   <input
                     id={`rename-${s.id}`}
+                    // biome-ignore lint/a11y/noAutofocus: the rename field opens because the user asked to rename
                     autoFocus
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
@@ -74,16 +75,25 @@ export function Sidebar({
                 <div className="box-flat space-y-2 p-2" role="alertdialog" aria-label="Confirm delete">
                   <p className="font-bold">Delete “{s.title.slice(0, 30)}”?</p>
                   <div className="flex gap-2">
-                    <button className="btn btn-red flex-1" onClick={() => (setConfirm(null), onDelete(s.id))}>
+                    <button
+                      type="button"
+                      className="btn btn-red flex-1"
+                      onClick={() => {
+                        setConfirm(null);
+                        onDelete(s.id);
+                      }}
+                    >
                       Delete
                     </button>
-                    <button className="btn flex-1" onClick={() => setConfirm(null)}>
+                    <button type="button" className="btn flex-1" onClick={() => setConfirm(null)}>
                       Keep
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className={`group flex items-stretch border-2 border-line ${active ? "bg-blue text-on-accent shadow-[3px_3px_0_var(--line)]" : "bg-paper hover:bg-sunk"}`}>
+                <div
+                  className={`group flex items-stretch border-2 border-line ${active ? "bg-blue text-on-accent shadow-[3px_3px_0_var(--line)]" : "bg-paper hover:bg-sunk"}`}
+                >
                   <button
                     type="button"
                     onClick={() => onSelect(s.id)}
@@ -92,7 +102,13 @@ export function Sidebar({
                     title={s.title}
                   >
                     <span className="block truncate">
-                      {busyIds.has(s.id) && <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-yellow align-middle pulse" aria-label="running" />}
+                      {busyIds.has(s.id) && (
+                        <span
+                          className="mr-2 inline-block h-2.5 w-2.5 rounded-full bg-yellow align-middle pulse"
+                          role="img"
+                          aria-label="running"
+                        />
+                      )}
                       {s.title}
                     </span>
                     {(s.updated_at || s.branch_of) && (
@@ -106,7 +122,10 @@ export function Sidebar({
                     type="button"
                     className="px-2 opacity-60 hover:opacity-100 focus-visible:opacity-100"
                     aria-label={`Rename ${s.title}`}
-                    onClick={() => (setDraft(s.title), setEditing(s.id))}
+                    onClick={() => {
+                      setDraft(s.title);
+                      setEditing(s.id);
+                    }}
                   >
                     ✎
                   </button>

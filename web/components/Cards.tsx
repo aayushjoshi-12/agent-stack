@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { isTruncated, previewEdit, previewWrite } from "@/lib/diff";
-import { toolLabel, type Item } from "@/lib/events";
+import { type Item, toolLabel } from "@/lib/events";
 import { DiffView } from "./DiffView";
 import { Mark, type MarkKind } from "./Mark";
 import { Markdown } from "./Markdown";
@@ -27,11 +27,17 @@ function ApprovalPreview({ tool }: { tool: Tool }) {
     const cut = isTruncated(oldText) || isTruncated(newText);
     return (
       <div>
-        <div className="text-xs font-bold uppercase tracking-wide text-soft">proposed change to {str(tool.args.path)}</div>
+        <div className="text-xs font-bold uppercase tracking-wide text-soft">
+          proposed change to {str(tool.args.path)}
+        </div>
         <div className="box-flat mt-1 max-h-72 overflow-y-auto bg-surface">
           <DiffView rows={previewEdit(oldText, newText)} label="Proposed edit" />
         </div>
-        {cut && <p className="code mt-1 text-soft">preview cut short (the log caps long text); the full change runs if you approve.</p>}
+        {cut && (
+          <p className="code mt-1 text-soft">
+            preview cut short (the log caps long text); the full change runs if you approve.
+          </p>
+        )}
       </div>
     );
   }
@@ -39,11 +45,17 @@ function ApprovalPreview({ tool }: { tool: Tool }) {
   const { rows, hidden } = previewWrite(content);
   return (
     <div>
-      <div className="text-xs font-bold uppercase tracking-wide text-soft">proposed new content for {str(tool.args.path)}</div>
+      <div className="text-xs font-bold uppercase tracking-wide text-soft">
+        proposed new content for {str(tool.args.path)}
+      </div>
       <div className="box-flat mt-1 max-h-72 overflow-y-auto bg-surface">
         <DiffView rows={rows} label="Proposed file content" />
       </div>
-      {(hidden > 0 || isTruncated(content)) && <p className="code mt-1 text-soft">{hidden > 0 ? `… ${hidden} more lines. ` : ""}preview is partial; the whole file is written if you approve.</p>}
+      {(hidden > 0 || isTruncated(content)) && (
+        <p className="code mt-1 text-soft">
+          {hidden > 0 ? `… ${hidden} more lines. ` : ""}preview is partial; the whole file is written if you approve.
+        </p>
+      )}
     </div>
   );
 }
@@ -65,13 +77,22 @@ export function ToolCard({
   useEffect(() => {
     if (waiting) bar.current?.focus();
   }, [waiting]);
-  const mark: MarkKind = waiting ? "approval" : tool.status === "ok" ? "ok" : tool.status === "failed" ? "failed" : "running";
+  const mark: MarkKind = waiting
+    ? "approval"
+    : tool.status === "ok"
+      ? "ok"
+      : tool.status === "failed"
+        ? "failed"
+        : "running";
   const showBody = open || waiting;
   const filePath = typeof tool.args.path === "string" ? tool.args.path : null;
   const writes = (tool.tool === "write_file" || tool.tool === "edit_file") && filePath !== null;
   return (
     <Indent depth={tool.depth}>
-      <article className={`box-flat ${waiting ? "border-yellow shadow-[4px_4px_0_var(--yellow)]" : ""}`} aria-label={`Tool call: ${tool.tool}`}>
+      <article
+        className={`box-flat ${waiting ? "border-yellow shadow-[4px_4px_0_var(--yellow)]" : ""}`}
+        aria-label={`Tool call: ${tool.tool}`}
+      >
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -112,6 +133,7 @@ export function ToolCard({
           </div>
         )}
         {waiting && onDecide && (
+          // biome-ignore lint/a11y/useSemanticElements: a fieldset's default box would break the bar's layout
           <div
             ref={bar}
             tabIndex={-1}
@@ -129,17 +151,19 @@ export function ToolCard({
           </div>
         )}
         {tool.auto && tool.auto.verdict !== "ask" && (
-          <div className={`code border-t-2 border-line px-3 py-1 ${tool.auto.verdict === "deny" ? "text-red" : "text-soft"}`}>
+          <div
+            className={`code border-t-2 border-line px-3 py-1 ${tool.auto.verdict === "deny" ? "text-red" : "text-soft"}`}
+          >
             auto mode {tool.auto.verdict === "allow" ? "approved" : "blocked"} this: {tool.auto.reason}
           </div>
         )}
         {tool.approval?.note && waiting && (
-          <div className="code border-t-2 border-line px-3 py-1 text-soft">Auto mode left this to you: {tool.approval.note}</div>
+          <div className="code border-t-2 border-line px-3 py-1 text-soft">
+            Auto mode left this to you: {tool.approval.note}
+          </div>
         )}
         {tool.approval && !waiting && (
-          <div className="code border-t-2 border-line px-3 py-1 text-soft">
-            approval: {tool.approval.state}
-          </div>
+          <div className="code border-t-2 border-line px-3 py-1 text-soft">approval: {tool.approval.state}</div>
         )}
       </article>
     </Indent>
@@ -175,7 +199,12 @@ export function ReasoningCard({ item }: { item: Extract<Item, { kind: "reasoning
   return (
     <Indent depth={item.depth}>
       <div className="text-soft">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="code underline decoration-dotted underline-offset-4">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="code underline decoration-dotted underline-offset-4"
+        >
           {open ? "hide reasoning" : item.streaming ? "thinking…" : "show reasoning"}
         </button>
         {open && <p className="mt-2 whitespace-pre-wrap border-l-4 border-line/40 pl-3 text-sm">{item.text}</p>}
@@ -184,7 +213,15 @@ export function ReasoningCard({ item }: { item: Extract<Item, { kind: "reasoning
   );
 }
 
-export function AssistantBubble({ text, depth = 0, streaming = false }: { text: string; depth?: number; streaming?: boolean }) {
+export function AssistantBubble({
+  text,
+  depth = 0,
+  streaming = false,
+}: {
+  text: string;
+  depth?: number;
+  streaming?: boolean;
+}) {
   return (
     <Indent depth={depth}>
       <section className="box p-4" aria-label="Assistant">
@@ -193,7 +230,13 @@ export function AssistantBubble({ text, depth = 0, streaming = false }: { text: 
           agent
         </div>
         {/* while it streams, plain text: Markdown is parsed once, on the final message */}
-        {streaming ? <p className="whitespace-pre-wrap" aria-busy>{text}</p> : <Markdown text={text} />}
+        {streaming ? (
+          <p className="whitespace-pre-wrap" aria-busy>
+            {text}
+          </p>
+        ) : (
+          <Markdown text={text} />
+        )}
       </section>
     </Indent>
   );
@@ -253,7 +296,11 @@ export function UserBubble({
         <div className="mb-2 flex flex-wrap gap-2">
           {images.map((src, i) => (
             <a key={src} href={src} target="_blank" rel="noreferrer">
-              <img src={src} alt={`attached image ${i + 1}`} className="max-h-40 max-w-full border-2 border-line bg-surface object-contain" />
+              <img
+                src={src}
+                alt={`attachment ${i + 1}`}
+                className="max-h-40 max-w-full border-2 border-line bg-surface object-contain"
+              />
             </a>
           ))}
         </div>

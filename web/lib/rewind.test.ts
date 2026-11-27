@@ -45,8 +45,12 @@ test("a queued message read mid-run has no turn and gets no rewind", () => {
 });
 
 test("compacted turns are skipped; whitespace and a stripped skill body still match", () => {
-  const rows: HistoryRow[] = [{ kind: "compaction", text: "summary", args: null, result: null }, user("  fix   it "), reply("ok")];
-  const turns = [turn("old", "e1"), turn("fix it\n\n<skill-invocation name=\"x\">\nbody\n</skill-invocation>", "e2")];
+  const rows: HistoryRow[] = [
+    { kind: "compaction", text: "summary", args: null, result: null },
+    user("  fix   it "),
+    reply("ok"),
+  ];
+  const turns = [turn("old", "e1"), turn('fix it\n\n<skill-invocation name="x">\nbody\n</skill-invocation>', "e2")];
   assert.deepEqual(ids(rewindTargets(rows, turns)), ["1:e2"]);
 });
 

@@ -63,14 +63,21 @@ export function SubagentPanel({
     const start = text.replace(CAPPED, "");
     return whole.find((w) => w.startsWith(start)) ?? text;
   };
-  const mark: MarkKind = phase === "running" ? "running" : phase === "completed" ? "ok" : phase === "failed" ? "failed" : "idle";
+  const mark: MarkKind =
+    phase === "running" ? "running" : phase === "completed" ? "ok" : phase === "failed" ? "failed" : "idle";
   const tools = items.filter((i) => i.kind === "tool" && i.depth === 0).length;
   return (
-    <aside className="flex h-full min-h-0 flex-col border-l-2 border-line bg-surface" aria-label={`Subagent ${open.agent}`}>
+    <aside
+      className="flex h-full min-h-0 flex-col border-l-2 border-line bg-surface"
+      aria-label={`Subagent ${open.agent}`}
+    >
       <header className="flex items-center gap-3 border-b-2 border-line px-4 py-3">
         <Mark kind={mark} />
         <h2 className="min-w-0 flex-1 truncate text-lg font-bold">
-          subagent · {open.agent} <span className="code text-sm font-normal text-soft">{phase === "running" ? "running" : phase} · {tools} tools</span>
+          subagent · {open.agent}{" "}
+          <span className="code text-sm font-normal text-soft">
+            {phase === "running" ? "running" : phase} · {tools} tools
+          </span>
         </h2>
         <button type="button" className="btn" onClick={onClose} aria-label="Close the subagent panel">
           ✕
@@ -95,13 +102,29 @@ export function SubagentPanel({
               case "reasoning":
                 return <ReasoningCard key={item.key} item={item} />;
               case "subagent":
-                return <SubagentCard key={item.key} item={item} onOpen={() => onOpen({ runId: item.runId, agent: item.agent, task: item.task })} />;
+                return (
+                  <SubagentCard
+                    key={item.key}
+                    item={item}
+                    onOpen={() => onOpen({ runId: item.runId, agent: item.agent, task: item.task })}
+                  />
+                );
               case "failure":
                 return <FailureCard key={item.key} text={item.text} />;
               case "notice":
-                return <p key={item.key} className="code text-soft">↺ {item.text}</p>;
+                return (
+                  <p key={item.key} className="code text-soft">
+                    ↺ {item.text}
+                  </p>
+                );
               case "user":
-                return <p key={item.key} className="code text-soft">message from the parent: {item.text}</p>;
+                return (
+                  <p key={item.key} className="code text-soft">
+                    message from the parent: {item.text}
+                  </p>
+                );
+              default:
+                return null;
             }
           })}
       </div>

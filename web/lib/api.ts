@@ -13,7 +13,15 @@ export type HistoryRow = {
   run_id?: string;
 };
 export type SessionDetail = { id: string; title: string | null; branch_of: string | null; history: HistoryRow[] };
-export type RunInfo = { id: string; session_id: string; status: string; steps: number; tool_calls: number; error: string | null; parent_run_id: string | null };
+export type RunInfo = {
+  id: string;
+  session_id: string;
+  status: string;
+  steps: number;
+  tool_calls: number;
+  error: string | null;
+  parent_run_id: string | null;
+};
 
 export type UsageInfo = {
   calls: number;
@@ -71,8 +79,14 @@ async function call<T>(conn: Conn, path: string, init: RequestInit = {}): Promis
   }
   if (response.status === 401) throw new ApiError("The token was rejected.", 401);
   if (!response.ok) {
-    const detail = await response.json().then((j: { detail?: unknown }) => String(j.detail ?? ""), () => "");
-    const fallback = response.status === 429 ? "Too many requests: wait a moment and try again." : `Request failed (${response.status})`;
+    const detail = await response.json().then(
+      (j: { detail?: unknown }) => String(j.detail ?? ""),
+      () => "",
+    );
+    const fallback =
+      response.status === 429
+        ? "Too many requests: wait a moment and try again."
+        : `Request failed (${response.status})`;
     throw new ApiError(detail || fallback, response.status);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -92,7 +106,10 @@ async function exportSession(c: Conn, id: string, fmt: "md" | "json"): Promise<{
     throw new ApiError("Cannot reach the agent-stack server. Is `agent-stack web` running?", 0);
   });
   if (!response.ok) throw new ApiError(`Export failed (${response.status})`, response.status);
-  return { name: attachmentName(response.headers.get("Content-Disposition"), `conversation.${fmt}`), blob: await response.blob() };
+  return {
+    name: attachmentName(response.headers.get("Content-Disposition"), `conversation.${fmt}`),
+    blob: await response.blob(),
+  };
 }
 
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
@@ -109,7 +126,10 @@ export const api = {
   newSession: (c: Conn) => call<{ id: string }>(c, "/sessions", { method: "POST" }),
   session: (c: Conn, id: string) => call<SessionDetail>(c, `/sessions/${encodeURIComponent(id)}`),
   rename: (c: Conn, id: string, title: string) =>
-    call<{ id: string }>(c, `/sessions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+    call<{ id: string }>(c, `/sessions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    }),
   remove: (c: Conn, id: string) => call<void>(c, `/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   send: (c: Conn, id: string, text: string, images: { name: string; data: string }[] = []) =>
     call<{ run_id: string }>(c, `/sessions/${encodeURIComponent(id)}/messages`, json({ text, images })),
@@ -134,13 +154,20 @@ export const api = {
     call<{ messages: number }>(c, `/sessions/${encodeURIComponent(id)}/compact`, json({ focus })),
   exportSession,
   turns: (c: Conn, id: string) => call<TurnInfo[]>(c, `/sessions/${encodeURIComponent(id)}/turns`),
-  rewind: (c: Conn, id: string, body: { owner_session_id: string; started_event_id: string; conversation: boolean; code: boolean }) =>
-    call<RewindResult>(c, `/sessions/${encodeURIComponent(id)}/rewind`, json(body)),
+  rewind: (
+    c: Conn,
+    id: string,
+    body: { owner_session_id: string; started_event_id: string; conversation: boolean; code: boolean },
+  ) => call<RewindResult>(c, `/sessions/${encodeURIComponent(id)}/rewind`, json(body)),
   tree: (c: Conn, id: string) => call<{ text: string; mermaid: string }>(c, `/sessions/${encodeURIComponent(id)}/tree`),
-  filesStatus: (c: Conn, id: string) => call<{ differs: boolean }>(c, `/sessions/${encodeURIComponent(id)}/files/status`),
-  filesRestore: (c: Conn, id: string) => call<FileMoves>(c, `/sessions/${encodeURIComponent(id)}/files/restore`, { method: "POST" }),
-  makeReference: (c: Conn, id: string) => call<{ reference: string }>(c, `/sessions/${encodeURIComponent(id)}/reference`, json({})),
-  describeReference: (c: Conn, reference: string) => call<{ text: string }>(c, "/references/describe", json({ reference })),
+  filesStatus: (c: Conn, id: string) =>
+    call<{ differs: boolean }>(c, `/sessions/${encodeURIComponent(id)}/files/status`),
+  filesRestore: (c: Conn, id: string) =>
+    call<FileMoves>(c, `/sessions/${encodeURIComponent(id)}/files/restore`, { method: "POST" }),
+  makeReference: (c: Conn, id: string) =>
+    call<{ reference: string }>(c, `/sessions/${encodeURIComponent(id)}/reference`, json({})),
+  describeReference: (c: Conn, reference: string) =>
+    call<{ text: string }>(c, "/references/describe", json({ reference })),
   openReference: (c: Conn, reference: string) => call<{ id: string }>(c, "/references/open", json({ reference })),
   changes: (c: Conn, id: string) =>
     call<{ files: ChangedFile[]; note: string }>(c, `/sessions/${encodeURIComponent(id)}/changes`),
@@ -151,7 +178,11 @@ export const api = {
   memorySuggestions: (c: Conn, runId?: string) =>
     call<MemorySuggestion[]>(c, `/memories/suggestions${runId ? `?run_id=${encodeURIComponent(runId)}` : ""}`),
   keepMemory: (c: Conn, id: string, edit: { key?: string; value?: string } = {}) =>
-    call<{ id: string; key: string; value: string }>(c, `/memories/suggestions/${encodeURIComponent(id)}/accept`, json(edit)),
+    call<{ id: string; key: string; value: string }>(
+      c,
+      `/memories/suggestions/${encodeURIComponent(id)}/accept`,
+      json(edit),
+    ),
   rejectMemory: (c: Conn, id: string) =>
     call<void>(c, `/memories/suggestions/${encodeURIComponent(id)}/reject`, { method: "POST" }),
   run: (c: Conn, id: string) => call<RunInfo>(c, `/runs/${encodeURIComponent(id)}`),
@@ -159,7 +190,8 @@ export const api = {
     call<{ accepted: boolean }>(c, `/runs/${encodeURIComponent(id)}/input`, json({ text })),
   withdraw: (c: Conn, id: string, text: string) =>
     call<{ withdrawn: boolean }>(c, `/runs/${encodeURIComponent(id)}/input/withdraw`, json({ text })),
-  cancel: (c: Conn, id: string) => call<{ runs: Record<string, string> }>(c, `/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  cancel: (c: Conn, id: string) =>
+    call<{ runs: Record<string, string> }>(c, `/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   decide: (c: Conn, runId: string, approvalId: string, approve: boolean) =>
     call<{ approved: boolean }>(
       c,

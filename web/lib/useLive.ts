@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, streamRun, type Conn } from "./api";
-import { applyEvent, emptyLive, type ApiEvent, type LiveState, type RunPhase } from "./events";
+import { ApiError, api, type Conn, streamRun } from "./api";
+import { type ApiEvent, applyEvent, emptyLive, type LiveState, type RunPhase } from "./events";
 
 const TERMINAL_STATUS = new Set(["completed", "failed", "cancelled"]);
 
@@ -34,7 +34,7 @@ export function useLive(conn: Conn | null, onFinished: (phase: RunPhase) => void
   }, []);
 
   const stopAll = useCallback(() => {
-    aborts.current.forEach((c) => c.abort());
+    for (const c of aborts.current.values()) c.abort();
     aborts.current.clear();
   }, []);
 
@@ -72,7 +72,8 @@ export function useLive(conn: Conn | null, onFinished: (phase: RunPhase) => void
             const info = await api.run(conn, runId);
             if (TERMINAL_STATUS.has(info.status)) {
               if (isRoot && stateRef.current.phase === "running") {
-                const phase: RunPhase = info.status === "completed" ? "completed" : info.status === "failed" ? "failed" : "cancelled";
+                const phase: RunPhase =
+                  info.status === "completed" ? "completed" : info.status === "failed" ? "failed" : "cancelled";
                 commit({ ...stateRef.current, phase });
               }
               break;

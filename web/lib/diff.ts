@@ -55,8 +55,8 @@ const lines = (text: string): string[] => (text === "" ? [] : text.replace(/\n$/
  */
 export function previewEdit(oldText: string, newText: string): DiffRow[] {
   const rows: DiffRow[] = [];
-  lines(oldText).forEach((text, i) => rows.push({ kind: "del", text, oldNo: i + 1 }));
-  lines(newText).forEach((text, i) => rows.push({ kind: "add", text, newNo: i + 1 }));
+  for (const [i, text] of lines(oldText).entries()) rows.push({ kind: "del", text, oldNo: i + 1 });
+  for (const [i, text] of lines(newText).entries()) rows.push({ kind: "add", text, newNo: i + 1 });
   return rows;
 }
 

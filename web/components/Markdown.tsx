@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, useState, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -29,7 +29,12 @@ function CodeBlock({ lang, raw, children }: { lang: string | undefined; raw: str
     <div className="box-flat my-3 overflow-hidden">
       <div className="flex items-center gap-3 border-b-2 border-line bg-sunk px-3 py-1 text-xs font-bold uppercase tracking-wide">
         <span className="mr-auto">{lang ?? "text"}</span>
-        <button type="button" onClick={() => void copy()} className="underline decoration-dotted underline-offset-4" aria-label="Copy code">
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className="underline decoration-dotted underline-offset-4"
+          aria-label="Copy code"
+        >
           {copied ? "copied" : "copy"}
         </button>
       </div>
@@ -50,15 +55,25 @@ const components: Components = {
   ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
   ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
   li: ({ children }) => <li className="break-words">{children}</li>,
-  blockquote: ({ children }) => <blockquote className="my-3 border-l-4 border-line bg-sunk px-4 py-1 text-soft">{children}</blockquote>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 border-l-4 border-line bg-sunk px-4 py-1 text-soft">{children}</blockquote>
+  ),
   hr: () => <hr className="my-4 border-t-2 border-line" />,
   a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="font-bold text-blue underline underline-offset-2">
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="font-bold text-blue underline underline-offset-2"
+    >
       {children}
     </a>
   ),
   img: ({ src, alt }) => (
-    <span className="code box-flat inline-block px-2 py-0.5 text-soft" title={typeof src === "string" ? src : undefined}>
+    <span
+      className="code box-flat inline-block px-2 py-0.5 text-soft"
+      title={typeof src === "string" ? src : undefined}
+    >
       [image not loaded{alt ? `: ${alt}` : ""}]
     </span>
   ),
@@ -72,7 +87,9 @@ const components: Components = {
   td: ({ children }) => <td className="border-2 border-line px-3 py-1.5 align-top">{children}</td>,
   input: (props) => <input {...props} disabled className="mr-2 align-middle" />,
   code: ({ className, children }) => (
-    <code className={`${className ?? ""} ${className ? "" : "code bg-sunk px-1 py-0.5 border border-line/30"}`.trim()}>{children}</code>
+    <code className={`${className ?? ""} ${className ? "" : "code bg-sunk px-1 py-0.5 border border-line/30"}`.trim()}>
+      {children}
+    </code>
   ),
   pre: ({ children }) => {
     const child = Children.toArray(children)[0];
@@ -94,7 +111,11 @@ const components: Components = {
 export function Markdown({ text }: { text: string }) {
   return (
     <div className="markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>

@@ -126,7 +126,12 @@ export function Composer({
         <ul aria-label="Attached images" className="flex w-full flex-wrap gap-2">
           {images.map((image, i) => (
             <li key={image.url} className="relative">
-              <img src={image.url} alt={image.name} title={image.name} className="h-16 w-16 border-2 border-line bg-surface object-cover" />
+              <img
+                src={image.url}
+                alt={image.name}
+                title={image.name}
+                className="h-16 w-16 border-2 border-line bg-surface object-cover"
+              />
               <button
                 type="button"
                 className="absolute -top-2 -right-2 h-6 w-6 border-2 border-line bg-surface text-xs font-bold leading-none"
@@ -144,11 +149,14 @@ export function Composer({
       )}
       {matches.length > 0 && (
         <ul
+          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the command picker; focus stays in the textarea
           role="listbox"
           aria-label="Commands"
           className="box absolute right-0 bottom-full left-0 z-20 mb-2 max-h-72 overflow-y-auto bg-surface p-1"
         >
           {matches.map((c, i) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: picked with the arrow keys from the textarea, or clicked
+            // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: an option of the listbox above
             <li key={c.name} role="option" aria-selected={i === picked}>
               <button
                 type="button"
@@ -211,7 +219,9 @@ export function Composer({
             onStop();
           }
         }}
-        placeholder={running ? "Working… type to queue a message, Esc or Stop to cancel" : "Ask the agent to do something…"}
+        placeholder={
+          running ? "Working… type to queue a message, Esc or Stop to cancel" : "Ask the agent to do something…"
+        }
         className="min-h-10 flex-1 resize-none bg-transparent py-2 outline-none placeholder:text-soft"
       />
       <input
@@ -231,7 +241,11 @@ export function Composer({
         onClick={() => picker.current?.click()}
         disabled={disabled || running}
         aria-label="Attach an image"
-        title={running ? "Images go with a new message: send it when the run finishes" : "Attach an image (or paste or drop one)"}
+        title={
+          running
+            ? "Images go with a new message: send it when the run finishes"
+            : "Attach an image (or paste or drop one)"
+        }
       >
         Image
       </button>
@@ -241,7 +255,13 @@ export function Composer({
         </button>
       )}
       {running ? (
-        <button type="button" className="btn btn-red" onClick={onStop} disabled={stopping} aria-label="Stop the run and every subagent">
+        <button
+          type="button"
+          className="btn btn-red"
+          onClick={onStop}
+          disabled={stopping}
+          aria-label="Stop the run and every subagent"
+        >
           <span className="inline-block h-3 w-3 bg-on-accent" aria-hidden />
           {stopping ? "Stopping…" : "Stop"}
         </button>

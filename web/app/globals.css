@@ -139,7 +139,9 @@ body {
   color: var(--ink);
   font-weight: 700;
   box-shadow: var(--shadow-sm);
-  transition: transform 80ms, box-shadow 80ms;
+  transition:
+    transform 80ms,
+    box-shadow 80ms;
   cursor: pointer;
 }
 .btn:hover:not(:disabled) {
@@ -150,6 +152,7 @@ body {
   transform: translate(2px, 2px);
   box-shadow: 0 0 0 var(--line);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: :disabled and :active:not(:disabled) never match the same element */
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;

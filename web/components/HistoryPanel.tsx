@@ -105,17 +105,32 @@ export function HistoryPanel({
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-ink/50 p-4 sm:p-10" role="dialog" aria-modal="true" aria-label="History">
+    <div
+      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-ink/50 p-4 sm:p-10"
+      role="dialog"
+      aria-modal="true"
+      aria-label="History"
+    >
       <div className="box w-full max-w-2xl bg-surface p-4">
         <div className="mb-3 flex items-center gap-2">
           <div role="tablist" className="flex flex-1 gap-2">
             {tabs.map((t) => (
-              <button key={t.key} role="tab" aria-selected={tab === t.key} className={`btn ${tab === t.key ? "btn-yellow" : ""}`} onClick={() => { setTab(t.key); setPicked(null); }}>
+              <button
+                type="button"
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                className={`btn ${tab === t.key ? "btn-yellow" : ""}`}
+                onClick={() => {
+                  setTab(t.key);
+                  setPicked(null);
+                }}
+              >
                 {t.label}
               </button>
             ))}
           </div>
-          <button className="btn btn-ghost" onClick={onClose} aria-label="Close history">
+          <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Close history">
             Close
           </button>
         </div>
@@ -132,9 +147,17 @@ export function HistoryPanel({
                 <ul className="space-y-2">
                   {[...turns].reverse().map((t) => (
                     <li key={t.started_event_id}>
-                      <button className="btn w-full justify-between text-left" onClick={() => setPicked(t)}>
+                      <button
+                        type="button"
+                        className="btn w-full justify-between text-left"
+                        onClick={() => setPicked(t)}
+                      >
                         <span className="min-w-0 flex-1 truncate">{t.user_text.trim().split("\n")[0]}</span>
-                        {t.files_changed > 0 && <span className="code text-soft">{t.files_changed} file{t.files_changed === 1 ? "" : "s"}</span>}
+                        {t.files_changed > 0 && (
+                          <span className="code text-soft">
+                            {t.files_changed} file{t.files_changed === 1 ? "" : "s"}
+                          </span>
+                        )}
                       </button>
                     </li>
                   ))}
@@ -145,11 +168,17 @@ export function HistoryPanel({
               <div className="space-y-2">
                 <p className="font-bold">Rewind to before: “{picked.user_text.trim().slice(0, 80)}”</p>
                 {MODES.map((m) => (
-                  <button key={m.key} className="btn w-full text-left" disabled={busy} onClick={() => void rewind(picked, m)}>
+                  <button
+                    type="button"
+                    key={m.key}
+                    className="btn w-full text-left"
+                    disabled={busy}
+                    onClick={() => void rewind(picked, m)}
+                  >
                     {m.label}
                   </button>
                 ))}
-                <button className="btn btn-ghost" onClick={() => setPicked(null)}>
+                <button type="button" className="btn btn-ghost" onClick={() => setPicked(null)}>
                   Back
                 </button>
               </div>
@@ -174,6 +203,7 @@ export function HistoryPanel({
             <div className="space-y-2">
               <p className="font-bold">Name this point</p>
               <button
+                type="button"
                 className="btn"
                 disabled={busy}
                 onClick={() =>
@@ -186,8 +216,23 @@ export function HistoryPanel({
               </button>
               {reference && (
                 <div className="flex items-center gap-2">
-                  <input readOnly value={reference} className="code min-w-0 flex-1 border-2 border-line bg-sunk p-2" aria-label="Reference" onFocus={(e) => e.currentTarget.select()} />
-                  <button className="btn" onClick={() => void navigator.clipboard?.writeText(reference).then(() => setNote("Copied."), () => setNote("Select the text and copy it."))}>
+                  <input
+                    readOnly
+                    value={reference}
+                    className="code min-w-0 flex-1 border-2 border-line bg-sunk p-2"
+                    aria-label="Reference"
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(reference).then(
+                        () => setNote("Copied."),
+                        () => setNote("Select the text and copy it."),
+                      )
+                    }
+                  >
                     Copy
                   </button>
                 </div>
@@ -195,16 +240,41 @@ export function HistoryPanel({
             </div>
             <div className="space-y-2">
               <p className="font-bold">Open one from another chat</p>
-              <input value={incoming} onChange={(e) => { setIncoming(e.target.value); setPreview(""); }} placeholder="asref://…" className="code w-full border-2 border-line bg-sunk p-2" aria-label="Paste a reference" />
+              <input
+                value={incoming}
+                onChange={(e) => {
+                  setIncoming(e.target.value);
+                  setPreview("");
+                }}
+                placeholder="asref://…"
+                className="code w-full border-2 border-line bg-sunk p-2"
+                aria-label="Paste a reference"
+              />
               <div className="flex gap-2">
-                <button className="btn" disabled={busy || !incoming.trim()} onClick={() => void run(async () => setPreview((await api.describeReference(conn, incoming.trim())).text))}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy || !incoming.trim()}
+                  onClick={() =>
+                    void run(async () => setPreview((await api.describeReference(conn, incoming.trim())).text))
+                  }
+                >
                   Preview
                 </button>
-                <button className="btn btn-blue" disabled={busy || !incoming.trim()} onClick={() => void run(async () => onOpened((await api.openReference(conn, incoming.trim())).id))}>
+                <button
+                  type="button"
+                  className="btn btn-blue"
+                  disabled={busy || !incoming.trim()}
+                  onClick={() => void run(async () => onOpened((await api.openReference(conn, incoming.trim())).id))}
+                >
                   Open as a new conversation
                 </button>
               </div>
-              {preview && <pre className="code max-h-72 overflow-auto whitespace-pre-wrap border-2 border-line bg-sunk p-2 text-sm">{preview}</pre>}
+              {preview && (
+                <pre className="code max-h-72 overflow-auto whitespace-pre-wrap border-2 border-line bg-sunk p-2 text-sm">
+                  {preview}
+                </pre>
+              )}
             </div>
           </div>
         )}

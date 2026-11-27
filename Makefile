@@ -1,4 +1,4 @@
-.PHONY: help install install-tool lint fmt typecheck test check run clean \
+.PHONY: help install install-tool lint fmt typecheck test web check run clean \
         plan handoff smoke tree
 
 .DEFAULT_GOAL := help
@@ -18,8 +18,9 @@ help: ## show this list
 
 # ── Install ────────────────────────────────────────────────────────────────────
 
-install: ## install the project and dev dependencies (uv sync)
+install: ## install the project and dev dependencies (uv sync, npm ci in web/)
 	$(UV) sync
+	cd web && npm ci
 
 # Put `agent-stack` on PATH (editable, so source changes are picked up).
 install-tool: ## put agent-stack on PATH (editable)
@@ -41,6 +42,7 @@ fmt: ## sort imports and format with ruff
 	else \
 		echo "fmt: no .py files yet, skipping"; \
 	fi
+	cd web && npm run --silent format
 
 typecheck: ## strict mypy on src
 	@if [ -n "$$(find src -name '*.py' 2>/dev/null)" ]; then \
@@ -54,13 +56,17 @@ test: ## run the test suite
 	if [ $$code -eq 5 ]; then echo "test: no tests collected yet"; exit 0; \
 	else exit $$code; fi
 
-# The commit gate: lint + typecheck + test, run concurrently.
-check: ## the commit gate: lint (rules + formatting) + typecheck + test, concurrently
+web: ## web/: Biome lint + format check, tsc, tests (run `make install` first)
+	@cd web && npm run --silent check
+
+# The commit gate: Python lint + typecheck + test and the web checks, run concurrently.
+check: ## the commit gate: Python lint, typecheck, tests and the web checks, concurrently
 	@($(MAKE) --no-print-directory lint) & P1=$$!; \
 	 ($(MAKE) --no-print-directory typecheck) & P2=$$!; \
 	 ($(MAKE) --no-print-directory test) & P3=$$!; \
-	 wait $$P1; R1=$$?; wait $$P2; R2=$$?; wait $$P3; R3=$$?; \
-	 exit $$((R1 | R2 | R3))
+	 ($(MAKE) --no-print-directory web) & P4=$$!; \
+	 wait $$P1; R1=$$?; wait $$P2; R2=$$?; wait $$P3; R3=$$?; wait $$P4; R4=$$?; \
+	 exit $$((R1 | R2 | R3 | R4))
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 

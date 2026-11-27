@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api, type ChangedFile, type ChangedFileDetail, type Conn } from "@/lib/api";
-import { isMarkdownPath, parseUnifiedDiff, type DiffRow } from "@/lib/diff";
+import { type DiffRow, isMarkdownPath, parseUnifiedDiff } from "@/lib/diff";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
 
@@ -11,7 +11,9 @@ const MAX_FILE_ROWS = 3000;
 
 function fileRows(text: string): { rows: DiffRow[]; hidden: number } {
   const lines = text.replace(/\n$/, "").split("\n");
-  const rows: DiffRow[] = lines.slice(0, MAX_FILE_ROWS).map((t, i) => ({ kind: "ctx", text: t, oldNo: i + 1, newNo: i + 1 }));
+  const rows: DiffRow[] = lines
+    .slice(0, MAX_FILE_ROWS)
+    .map((t, i) => ({ kind: "ctx", text: t, oldNo: i + 1, newNo: i + 1 }));
   return { rows, hidden: Math.max(lines.length - MAX_FILE_ROWS, 0) };
 }
 
@@ -70,7 +72,10 @@ export function ChangesPanel({
   const shownTab: Tab = tab === "rendered" && !markdown ? "diff" : tab;
 
   return (
-    <aside className="flex h-full min-h-0 flex-col border-l-2 border-line bg-surface" aria-label="Files the agent changed">
+    <aside
+      className="flex h-full min-h-0 flex-col border-l-2 border-line bg-surface"
+      aria-label="Files the agent changed"
+    >
       <header className="flex items-center gap-3 border-b-2 border-line px-4 py-3">
         <h2 className="flex-1 text-lg font-bold">
           Files changed <span className="code text-soft">{files.length}</span>
@@ -93,7 +98,9 @@ export function ChangesPanel({
                   aria-current={f.path === path ? "true" : undefined}
                   className={`flex w-full items-center gap-2 border-2 border-line px-3 py-1.5 text-left hover:bg-sunk ${f.path === path ? "bg-blue text-on-accent hover:bg-blue" : "bg-paper"}`}
                 >
-                  <span className="code shrink-0 text-xs font-bold uppercase">{f.kind === "created" ? "new" : "edit"}</span>
+                  <span className="code shrink-0 text-xs font-bold uppercase">
+                    {f.kind === "created" ? "new" : "edit"}
+                  </span>
                   <span className="code min-w-0 flex-1 truncate" title={f.path}>
                     {f.path}
                   </span>
@@ -130,19 +137,29 @@ export function ChangesPanel({
             {!error && !detail && <p className="code p-4 text-soft">loading…</p>}
             {detail && shownTab === "diff" && (
               <>
-                {detail.kind === "created" && <p className="border-b-2 border-line px-3 py-1 text-sm text-soft">New file: every line is an addition.</p>}
+                {detail.kind === "created" && (
+                  <p className="border-b-2 border-line px-3 py-1 text-sm text-soft">
+                    New file: every line is an addition.
+                  </p>
+                )}
                 {detail.diff === "" ? (
                   <p className="code p-4 text-soft">No net difference: the edits cancelled each other out.</p>
                 ) : (
                   <DiffView rows={diffRows} label={`Diff of ${detail.path}`} />
                 )}
-                {detail.diff_truncated && <p className="code p-3 text-soft">… the diff was cut at 4000 lines. Use the File tab for the whole text.</p>}
+                {detail.diff_truncated && (
+                  <p className="code p-3 text-soft">
+                    … the diff was cut at 4000 lines. Use the File tab for the whole text.
+                  </p>
+                )}
               </>
             )}
             {detail && shownTab === "file" && (
               <>
                 <DiffView rows={text.rows} label={`Contents of ${detail.path}`} />
-                {text.hidden > 0 && <p className="code p-3 text-soft">… {text.hidden.toLocaleString()} more lines not shown.</p>}
+                {text.hidden > 0 && (
+                  <p className="code p-3 text-soft">… {text.hidden.toLocaleString()} more lines not shown.</p>
+                )}
               </>
             )}
             {detail && shownTab === "rendered" && (

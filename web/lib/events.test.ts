@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyEvent, emptyLive, OUTPUT_CAP, toolLabel, type ApiEvent, type LiveState } from "./events.ts";
+import { type ApiEvent, applyEvent, emptyLive, type LiveState, OUTPUT_CAP, toolLabel } from "./events.ts";
 
 let n = 0;
 const seq: Record<string, number> = {};
 function ev(type: string, data: Record<string, unknown> = {}, run = "r1", parent: string | null = null): ApiEvent {
   seq[run] = (seq[run] ?? -1) + 1;
   n += 1;
-  return { id: `e${n}`, type, run_id: run, session_id: "s", sequence: seq[run] as number, timestamp: "", parent_run_id: parent, data };
+  return {
+    id: `e${n}`,
+    type,
+    run_id: run,
+    session_id: "s",
+    sequence: seq[run] as number,
+    timestamp: "",
+    parent_run_id: parent,
+    data,
+  };
 }
 const play = (events: ApiEvent[], from: LiveState = emptyLive()) => events.reduce(applyEvent, from);
 
@@ -135,7 +144,13 @@ test("auto mode's verdict and its reason land on the tool, and an ask carries it
     ev("approval.auto", { tool: "run_command", tool_call_id: "c1", verdict: "allow", reason: "read-only" }),
     ev("tool.started", { tool: "run_command", tool_call_id: "c2", args: { command: "git push" } }),
     ev("approval.auto", { tool: "run_command", tool_call_id: "c2", verdict: "ask", reason: "it pushes code" }),
-    ev("approval.required", { approval_id: "a1", tool_call_id: "c2", tool: "run_command", args: {}, note: "it pushes code" }),
+    ev("approval.required", {
+      approval_id: "a1",
+      tool_call_id: "c2",
+      tool: "run_command",
+      args: {},
+      note: "it pushes code",
+    }),
   ]);
   const [one, two] = s.items.filter((i) => i.kind === "tool");
   assert.ok(one && one.kind === "tool" && two && two.kind === "tool");
@@ -166,7 +181,7 @@ test("a model retry shows its line as a notice, a subagent's does not", () => {
 });
 
 const delta = (text: string, step: number, kind = "text", run = "r1", parent: string | null = null): ApiEvent => ({
-  id: `d${(n += 1)}`,
+  id: `d${++n}`,
   type: "assistant.delta",
   run_id: run,
   session_id: "s",
@@ -181,14 +196,20 @@ const shape = (s: LiveState) =>
 
 test("deltas grow one streaming bubble and the final message replaces it in place", () => {
   const started = play([ev("run.started")]);
-  const streaming = play([delta("thin", 0, "reasoning"), delta("king", 0, "reasoning"), delta("Hel", 0), delta("lo", 0)], started);
+  const streaming = play(
+    [delta("thin", 0, "reasoning"), delta("king", 0, "reasoning"), delta("Hel", 0), delta("lo", 0)],
+    started,
+  );
   assert.deepEqual(shape(streaming), [
     ["reasoning", "thinking", true],
     ["assistant", "Hello", true],
   ]);
   assert.deepEqual(streaming.cursor, started.cursor); // deltas never move the resume cursor
 
-  const done = play([ev("model.usage", {}), ev("model.reasoning", { text: "thinking" }), ev("assistant.message", { content: "Hello" })], streaming);
+  const done = play(
+    [ev("model.usage", {}), ev("model.reasoning", { text: "thinking" }), ev("assistant.message", { content: "Hello" })],
+    streaming,
+  );
   assert.deepEqual(shape(done), [
     ["reasoning", "thinking", undefined],
     ["assistant", "Hello", undefined],

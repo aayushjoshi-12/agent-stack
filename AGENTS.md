@@ -27,15 +27,17 @@ LangChain messages). One runtime, many gateways (CLI/TUI, Web, Telegram).
 ## Commands
 
 ```bash
-make install    # uv sync
-make check      # lint (rules + formatting) + typecheck + test  (the commit gate)
-make fmt        # import-sort + ruff format
+make install    # uv sync + npm ci in web/
+make check      # the commit gate: Python ruff + mypy + pytest, web Biome + tsc + tests
+make fmt        # ruff import-sort + format, Biome format + safe fixes in web/
 make run        # python -m agent_stack
 ```
 
 ## Conventions
 
 - Python 3.12+, `uv`, async-first. `ruff` + strict `mypy`.
+- Web: Biome (lint + format, `web/biome.jsonc`; a rule turned off or suppressed says why)
+  and strict `tsc`.
 - Type everything; prefer `dataclass(frozen=True)` for definitions.
 - Keep the model/tool loop explicit and boring; persistence/events/limits surround it.
 - Sessions are **files** (`transcript.jsonl`/`.md` + `artifacts/`); SQLite is only the index.
@@ -77,8 +79,8 @@ make run        # python -m agent_stack
 A request listing several features becomes several phases (or fixes), one commit each.
 
 **The gate.** `make check` must pass before every commit: check its exit code, never the exit
-code of a `| tail`. When `web/` changed, also run
-`cd web && npm test && npx tsc --noEmit && npm run build`.
+code of a `| tail`. It covers the web's lint, formatting, types and tests; when `web/` changed,
+also run `cd web && npm run build`.
 
 **Verify the way the user sees it.**
 - UI changes: render them (`tmp/smoke_tests/tui-look.py` for the TUI, Playwright screenshots for

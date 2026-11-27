@@ -122,7 +122,7 @@ function updateTool(
   const at = items.findIndex((i) => i.kind === "tool" && i.runId === runId && i.callId === callId);
   if (at < 0) return null;
   const found = items[at];
-  if (!found || found.kind !== "tool") return null;
+  if (found?.kind !== "tool") return null;
   const next = items.slice();
   next[at] = change(found);
   return next;
@@ -289,8 +289,7 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
     }
     case "approval.resolved": {
       const raw = str(d.status);
-      const state: ApprovalState =
-        raw === "approved" ? "approved" : raw === "rejected" ? "rejected" : "cancelled";
+      const state: ApprovalState = raw === "approved" ? "approved" : raw === "rejected" ? "rejected" : "cancelled";
       const items = updateTool(base.items, event.run_id, str(d.tool_call_id), (t) =>
         t.approval ? { ...t, approval: { ...t.approval, state } } : t,
       );
@@ -324,9 +323,7 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       return { ...base, items };
     }
     case "run.completed":
-      return isRoot(base, event)
-        ? { ...base, phase: "completed", completedEventId: event.id }
-        : base;
+      return isRoot(base, event) ? { ...base, phase: "completed", completedEventId: event.id } : base;
     case "run.failed": {
       const error = str(d.error, "run failed");
       const cancelled = error.includes("RunCancelled");
@@ -348,7 +345,16 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       return isRoot(base, event)
         ? {
             ...base,
-            items: [...base.items, { kind: "notice", key, runId: event.run_id, depth, text: `context compacted: ${num(d.messages)} messages summarised` }],
+            items: [
+              ...base.items,
+              {
+                kind: "notice",
+                key,
+                runId: event.run_id,
+                depth,
+                text: `context compacted: ${num(d.messages)} messages summarised`,
+              },
+            ],
           }
         : base;
     case "model.retry":

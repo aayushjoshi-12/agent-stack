@@ -2,20 +2,32 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantBubble, FailureCard, ReasoningCard, SubagentCard, ToolCard, UserBubble } from "@/components/Cards";
+import { ChangesPanel } from "@/components/ChangesPanel";
 import { Composer } from "@/components/Composer";
 import { Connect } from "@/components/Connect";
-import { Mark } from "@/components/Mark";
-import { Sidebar } from "@/components/Sidebar";
-import { api, ApiError, type ChangedFile, type Conn, type HistoryRow, type MemorySuggestion, type RewindResult, type SessionSummary, type SlashCommand, type TurnInfo, type UsageInfo } from "@/lib/api";
-import { MemorySuggestions } from "@/components/MemorySuggestions";
-import { ChangesPanel } from "@/components/ChangesPanel";
 import { HistoryPanel, type HistoryTab } from "@/components/HistoryPanel";
+import { Mark } from "@/components/Mark";
+import { MemorySuggestions } from "@/components/MemorySuggestions";
 import { RewindMenu, type RewindMode } from "@/components/RewindMenu";
-import { SubagentPanel, type OpenSubagent } from "@/components/SubagentPanel";
+import { Sidebar } from "@/components/Sidebar";
+import { type OpenSubagent, SubagentPanel } from "@/components/SubagentPanel";
+import {
+  ApiError,
+  api,
+  type ChangedFile,
+  type Conn,
+  type HistoryRow,
+  type MemorySuggestion,
+  type RewindResult,
+  type SessionSummary,
+  type SlashCommand,
+  type TurnInfo,
+  type UsageInfo,
+} from "@/lib/api";
+import type { Item, RunPhase } from "@/lib/events";
 import { formatCost, formatTokens } from "@/lib/format";
 import type { Attachment } from "@/lib/images";
 import { rewindTargets } from "@/lib/rewind";
-import type { Item, RunPhase } from "@/lib/events";
 import { useLive } from "@/lib/useLive";
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -180,7 +192,8 @@ export default function Page() {
       const finishedRun = id ? runBySession.current.get(id) : undefined;
       if (finishedRun && phase === "completed") offerMemories(finishedRun);
       if (id) runBySession.current.delete(id);
-      if (id && phase === "completed" && live.state.completedEventId) setForkable({ sessionId: id, eventId: live.state.completedEventId });
+      if (id && phase === "completed" && live.state.completedEventId)
+        setForkable({ sessionId: id, eventId: live.state.completedEventId });
       void (async () => {
         try {
           if (id) await loadHistory(id);
@@ -264,7 +277,7 @@ export default function Page() {
       lastEscape.current = double ? 0 : now;
       if (!double) return;
       const box = document.getElementById("composer") as HTMLTextAreaElement | null;
-      if (box && box.value.trim()) {
+      if (box?.value.trim()) {
         draftCount.current += 1;
         setDraft({ text: "", n: draftCount.current });
       } else if (rewindRows.length) {
@@ -296,9 +309,18 @@ export default function Page() {
   // The skills a user can type as /name, and the approval mode (ask you, or auto).
   useEffect(() => {
     if (!conn) return;
-    api.commands(conn).then(setSkills).catch(() => setSkills([]));
-    api.approvalMode(conn).then((r) => setMode(r.mode)).catch(() => undefined);
-    api.memorySuggestions(conn).then(setMemories).catch(() => setMemories([]));
+    api
+      .commands(conn)
+      .then(setSkills)
+      .catch(() => setSkills([]));
+    api
+      .approvalMode(conn)
+      .then((r) => setMode(r.mode))
+      .catch(() => undefined);
+    api
+      .memorySuggestions(conn)
+      .then(setMemories)
+      .catch(() => setMemories([]));
   }, [conn]);
 
   // Memory suggestions (P53): a finished run's arrive a moment after it ends; merged by id.
@@ -573,7 +595,13 @@ export default function Page() {
     const card = live.state.items.find((i) => i.kind === "subagent" && i.runId === waitingChild);
     setPanelOpen(false);
     setSubagent((now) =>
-      now?.runId === waitingChild ? now : { runId: waitingChild, agent: card?.kind === "subagent" ? card.agent : "subagent", task: card?.kind === "subagent" ? card.task : "" },
+      now?.runId === waitingChild
+        ? now
+        : {
+            runId: waitingChild,
+            agent: card?.kind === "subagent" ? card.agent : "subagent",
+            task: card?.kind === "subagent" ? card.task : "",
+          },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingChild]);
@@ -631,8 +659,12 @@ export default function Page() {
   })();
 
   return (
-    <div className={`grid h-full grid-cols-1 ${sidePanel ? "md:grid-cols-[300px_minmax(0,1fr)_minmax(380px,520px)]" : "md:grid-cols-[300px_minmax(0,1fr)]"}`}>
-      <div className={`${drawer ? "fixed inset-0 z-20 w-[300px] max-w-[85vw]" : "hidden"} min-h-0 md:static md:block md:w-auto`}>
+    <div
+      className={`grid h-full grid-cols-1 ${sidePanel ? "md:grid-cols-[300px_minmax(0,1fr)_minmax(380px,520px)]" : "md:grid-cols-[300px_minmax(0,1fr)]"}`}
+    >
+      <div
+        className={`${drawer ? "fixed inset-0 z-20 w-[300px] max-w-[85vw]" : "hidden"} min-h-0 md:static md:block md:w-auto`}
+      >
         <Sidebar
           sessions={sessions}
           activeId={activeId}
@@ -656,17 +688,35 @@ export default function Page() {
           }}
         />
       </div>
-      {drawer && <button className="fixed inset-0 z-10 bg-ink/40 md:hidden" aria-label="Close menu" onClick={() => setDrawer(false)} />}
+      {drawer && (
+        <button
+          type="button"
+          className="fixed inset-0 z-10 bg-ink/40 md:hidden"
+          aria-label="Close menu"
+          onClick={() => setDrawer(false)}
+        />
+      )}
 
       <main id="conversation" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col outline-none">
         <header className="flex items-center gap-3 border-b-2 border-line bg-surface px-4 py-3">
-          <button type="button" className="btn md:hidden" onClick={() => setDrawer(true)} aria-label="Open conversations">
+          <button
+            type="button"
+            className="btn md:hidden"
+            onClick={() => setDrawer(true)}
+            aria-label="Open conversations"
+          >
             ☰
           </button>
           <Mark kind={running ? "running" : live.state.phase === "failed" ? "failed" : "idle"} />
           <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{activeTitle}</h2>
           {changes.files.length > 0 && (
-            <button type="button" className={`btn ${panelOpen ? "btn-yellow" : ""}`} onClick={() => setPanelOpen((v) => !v)} aria-pressed={panelOpen} aria-label={`Files changed: ${changes.files.length}`}>
+            <button
+              type="button"
+              className={`btn ${panelOpen ? "btn-yellow" : ""}`}
+              onClick={() => setPanelOpen((v) => !v)}
+              aria-pressed={panelOpen}
+              aria-label={`Files changed: ${changes.files.length}`}
+            >
               Files <span className="code tabular-nums">{changes.files.length}</span>
             </button>
           )}
@@ -680,13 +730,26 @@ export default function Page() {
             {mode === "auto" ? "Auto mode" : "Ask mode"}
           </button>
           {activeId && !running && (
-            <button type="button" className="btn" onClick={() => setHistoryTab("rewind")} aria-label="History: rewind, branches, share">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setHistoryTab("rewind")}
+              aria-label="History: rewind, branches, share"
+            >
               History
             </button>
           )}
           {usage && usage.calls > 0 && <CostChip usage={usage} />}
           <span className="code text-soft" aria-live="polite">
-            {stopping ? "stopping…" : running ? (pendingApproval ? "waiting for you" : "running") : live.state.phase === "cancelled" ? "stopped" : ""}
+            {stopping
+              ? "stopping…"
+              : running
+                ? pendingApproval
+                  ? "waiting for you"
+                  : "running"
+                : live.state.phase === "cancelled"
+                  ? "stopped"
+                  : ""}
           </span>
           <ThemeToggle />
         </header>
@@ -698,15 +761,21 @@ export default function Page() {
         )}
 
         {filesDiffer && activeId && (
-          <div role="status" className="flex items-center gap-3 border-b-2 border-line bg-yellow px-4 py-2 font-bold text-on-yellow">
+          <div
+            role="status"
+            className="flex items-center gap-3 border-b-2 border-line bg-yellow px-4 py-2 font-bold text-on-yellow"
+          >
             <span className="flex-1">The files in the folder match another conversation.</span>
             <button
+              type="button"
               className="btn"
               onClick={() =>
                 void api
                   .filesRestore(conn, activeId)
                   .then((r) => {
-                    setNotice(`${r.moved.length} file${r.moved.length === 1 ? "" : "s"} restored.${r.conflicts.length ? ` Left alone (changed since): ${r.conflicts.join(", ")}.` : ""}`);
+                    setNotice(
+                      `${r.moved.length} file${r.moved.length === 1 ? "" : "s"} restored.${r.conflicts.length ? ` Left alone (changed since): ${r.conflicts.join(", ")}.` : ""}`,
+                    );
                     setFilesDiffer(r.conflicts.length > 0);
                   })
                   .catch(fail)
@@ -720,22 +789,30 @@ export default function Page() {
         {notice && (
           <div role="status" className="flex items-center gap-3 border-b-2 border-line bg-sunk px-4 py-2">
             <span className="flex-1">{notice}</span>
-            <button className="underline" onClick={() => setNotice("")}>
+            <button type="button" className="underline" onClick={() => setNotice("")}>
               dismiss
             </button>
           </div>
         )}
 
         {error && (
-          <div role="alert" className="flex items-center gap-3 border-b-2 border-line bg-red px-4 py-2 font-bold text-on-accent">
+          <div
+            role="alert"
+            className="flex items-center gap-3 border-b-2 border-line bg-red px-4 py-2 font-bold text-on-accent"
+          >
             <span className="flex-1">{error}</span>
-            <button className="underline" onClick={() => setError("")}>
+            <button type="button" className="underline" onClick={() => setError("")}>
               dismiss
             </button>
           </div>
         )}
 
-        <div ref={scroller} className="contain min-h-0 flex-1 overflow-y-auto px-4 py-6" role="log" aria-label="Conversation">
+        <div
+          ref={scroller}
+          className="contain min-h-0 flex-1 overflow-y-auto px-4 py-6"
+          role="log"
+          aria-label="Conversation"
+        >
           <div className="mx-auto max-w-3xl space-y-4">
             {history.length === 0 && !pendingUser && live.state.items.length === 0 && <EmptyState />}
             {history.map((row, i) => {
@@ -794,7 +871,14 @@ export default function Page() {
                 <div key={`h${i}`} className="space-y-2">
                   <ToolCard tool={historyTool(row, i)} onOpenFile={openFile} />
                   {delegatedRun(row) && (
-                    <button type="button" className="btn btn-ghost" onClick={() => openSubagent(delegatedRun(row)!)}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        const run = delegatedRun(row);
+                        if (run) openSubagent(run);
+                      }}
+                    >
                       Open what the subagent did
                     </button>
                   )}
@@ -807,9 +891,13 @@ export default function Page() {
               if (item.depth > 0) return null;
               switch (item.kind) {
                 case "tool":
-                  return <ToolCard key={item.key} tool={item} onDecide={(t, a) => void decide(t, a)} onOpenFile={openFile} />;
+                  return (
+                    <ToolCard key={item.key} tool={item} onDecide={(t, a) => void decide(t, a)} onOpenFile={openFile} />
+                  );
                 case "assistant":
-                  return <AssistantBubble key={item.key} text={item.text} depth={item.depth} streaming={item.streaming} />;
+                  return (
+                    <AssistantBubble key={item.key} text={item.text} depth={item.depth} streaming={item.streaming} />
+                  );
                 case "reasoning":
                   return <ReasoningCard key={item.key} item={item} />;
                 case "subagent":
@@ -823,9 +911,15 @@ export default function Page() {
                 case "failure":
                   return <FailureCard key={item.key} text={item.text} />;
                 case "notice":
-                  return <p key={item.key} className="code text-soft">↺ {item.text}</p>;
+                  return (
+                    <p key={item.key} className="code text-soft">
+                      ↺ {item.text}
+                    </p>
+                  );
                 case "user":
                   return <UserBubble key={item.key} text={item.text} />;
+                default:
+                  return null;
               }
             })}
             {unread.map((text, i) => (
@@ -837,7 +931,9 @@ export default function Page() {
                 onCancel={() => void withdraw(text, false)}
               />
             ))}
-            {live.state.phase === "cancelled" && <p className="code text-soft">■ stopped. Nothing is running and no further calls will be made.</p>}
+            {live.state.phase === "cancelled" && (
+              <p className="code text-soft">■ stopped. Nothing is running and no further calls will be made.</p>
+            )}
           </div>
         </div>
 
@@ -857,18 +953,33 @@ export default function Page() {
                 else if (name === "share" && activeId) setHistoryTab("share");
                 else if (name === "mode") {
                   if (argument === "auto" || argument === "ask") {
-                    void api.setApprovalMode(conn, argument).then((r) => setMode(r.mode)).catch(fail);
+                    void api
+                      .setApprovalMode(conn, argument)
+                      .then((r) => setMode(r.mode))
+                      .catch(fail);
                   } else void toggleMode();
                 } else if (name === "model") {
                   const switching = argument ? api.setModel(conn, argument) : api.model(conn);
                   void switching
-                    .then((r) => setNotice(argument ? `Model: ${r.model} (from the next message on).` : `Model: ${r.model}. Switch: /model provider:name`))
+                    .then((r) =>
+                      setNotice(
+                        argument
+                          ? `Model: ${r.model} (from the next message on).`
+                          : `Model: ${r.model}. Switch: /model provider:name`,
+                      ),
+                    )
                     .catch(fail);
                 } else if (name === "compact" && activeId) {
                   setNotice("Compacting the conversation…");
                   void api
                     .compact(conn, activeId, argument)
-                    .then((r) => setNotice(r.messages ? `Compacted ${r.messages} messages into a summary; the next message starts from it.` : "Nothing new to compact."))
+                    .then((r) =>
+                      setNotice(
+                        r.messages
+                          ? `Compacted ${r.messages} messages into a summary; the next message starts from it.`
+                          : "Nothing new to compact.",
+                      ),
+                    )
                     .catch(fail);
                 } else if (name === "export" && activeId) {
                   void api
@@ -901,8 +1012,12 @@ export default function Page() {
           onRewound={onRewound}
           onOpened={(id) => {
             setHistoryTab(null);
-            setNotice("Opened a new conversation from that point. If its files are not in the folder yet, use the banner above.");
-            void refreshSessions().then(() => openSession(id)).catch(fail);
+            setNotice(
+              "Opened a new conversation from that point. If its files are not in the folder yet, use the banner above.",
+            );
+            void refreshSessions()
+              .then(() => openSession(id))
+              .catch(fail);
           }}
           onError={fail}
         />
@@ -953,6 +1068,7 @@ function CostChip({ usage, always = false }: { usage: UsageInfo; always?: boolea
     <span
       className={`code border-2 border-line px-2 py-0.5 tabular-nums ${always ? "inline-block" : "hidden sm:inline"} ${over ? "bg-red text-on-accent" : "bg-sunk"}`}
       title={detail}
+      role="img"
       aria-label={`Conversation cost: ${detail}`}
     >
       {cost}
@@ -967,8 +1083,8 @@ function EmptyState() {
     <div className="box mx-auto mt-10 max-w-md space-y-3 p-6">
       <h3 className="text-balance text-2xl font-bold tracking-tight">What should it do?</h3>
       <p className="text-soft">
-        Every tool call shows up here as it happens. Risky ones (shell commands, file writes) wait for you to approve. The red{" "}
-        <b>Stop</b> button cancels the run and any subagent it started, so nothing keeps spending.
+        Every tool call shows up here as it happens. Risky ones (shell commands, file writes) wait for you to approve.
+        The red <b>Stop</b> button cancels the run and any subagent it started, so nothing keeps spending.
       </p>
     </div>
   );
@@ -997,7 +1113,12 @@ function ThemeToggle() {
   }, [theme]);
   const next = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
   return (
-    <button type="button" className="btn btn-ghost" onClick={() => setTheme(next)} aria-label={`Theme: ${theme}. Switch to ${next}.`}>
+    <button
+      type="button"
+      className="btn btn-ghost"
+      onClick={() => setTheme(next)}
+      aria-label={`Theme: ${theme}. Switch to ${next}.`}
+    >
       {theme === "dark" ? "☾" : theme === "light" ? "☀" : "◐"}
     </button>
   );

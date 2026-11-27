@@ -66,7 +66,7 @@ export function Mermaid({ chart }: { chart: string }) {
       } catch (e) {
         if (current) {
           setSvg(null);
-          setError(e instanceof Error ? e.message.split("\n")[0] ?? "invalid diagram" : "invalid diagram");
+          setError(e instanceof Error ? (e.message.split("\n")[0] ?? "invalid diagram") : "invalid diagram");
         }
         document.getElementById(`d${id}`)?.remove(); // mermaid leaves an error node behind
       }
@@ -84,7 +84,11 @@ export function Mermaid({ chart }: { chart: string }) {
         {error && <span className="text-red normal-case">could not render: {error}</span>}
         {tooBig && <span className="text-red normal-case">diagram too large to draw</span>}
         {!error && !tooBig && (
-          <button type="button" className="underline decoration-dotted underline-offset-4" onClick={() => setShowSource((v) => !v)}>
+          <button
+            type="button"
+            className="underline decoration-dotted underline-offset-4"
+            onClick={() => setShowSource((v) => !v)}
+          >
             {showSource ? "show diagram" : "show source"}
           </button>
         )}
@@ -92,7 +96,13 @@ export function Mermaid({ chart }: { chart: string }) {
       {asSource ? (
         <pre className="code overflow-x-auto p-3 whitespace-pre">{source}</pre>
       ) : svg ? (
-        <div className="overflow-x-auto bg-surface p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full" role="img" aria-label="Rendered diagram. Choose show source for its text." dangerouslySetInnerHTML={{ __html: svg }} />
+        <div
+          className="overflow-x-auto bg-surface p-3 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+          role="img"
+          aria-label="Rendered diagram. Choose show source for its text."
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid renders with securityLevel strict (sanitised labels, no scripts)
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
       ) : (
         <p className="code p-3 text-soft">drawing the diagram…</p>
       )}

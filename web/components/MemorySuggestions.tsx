@@ -10,7 +10,15 @@ type Reject = (item: MemorySuggestion) => Promise<void>;
  * Facts the assistant suggested remembering (P53), above the composer. Nothing is stored until
  * the user keeps one; a rejected one is not suggested again.
  */
-export function MemorySuggestions({ items, onKeep, onReject }: { items: MemorySuggestion[]; onKeep: Keep; onReject: Reject }) {
+export function MemorySuggestions({
+  items,
+  onKeep,
+  onReject,
+}: {
+  items: MemorySuggestion[];
+  onKeep: Keep;
+  onReject: Reject;
+}) {
   if (items.length === 0) return null;
   return (
     <section aria-label="Memory suggestions" className="box-flat mb-3 space-y-2 bg-sunk p-3">
@@ -44,8 +52,18 @@ function Suggestion({ item, onKeep, onReject }: { item: MemorySuggestion; onKeep
           if (key.trim() && value.trim()) act(onKeep(item, { key: key.trim(), value: value.trim() }));
         }}
       >
-        <input value={key} onChange={(e) => setKey(e.target.value)} aria-label="Memory name" className="code w-40 border-2 border-line bg-surface p-2" />
-        <input value={value} onChange={(e) => setValue(e.target.value)} aria-label="Memory" className="code min-w-0 flex-1 border-2 border-line bg-surface p-2" />
+        <input
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          aria-label="Memory name"
+          className="code w-40 border-2 border-line bg-surface p-2"
+        />
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          aria-label="Memory"
+          className="code min-w-0 flex-1 border-2 border-line bg-surface p-2"
+        />
         <button type="submit" className="btn btn-yellow" disabled={busy || !key.trim() || !value.trim()}>
           Save
         </button>

@@ -26,6 +26,10 @@ export function formatWhen(iso: string | null | undefined, now: Date = new Date(
   const days = Math.round((startOf(now) - startOf(when)) / 86_400_000);
   if (days === 0) return `today ${clock}`;
   if (days === 1) return `yesterday ${clock}`;
-  const day = when.toLocaleDateString([], { day: "numeric", month: "short", ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  const day = when.toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+    ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
   return `${day} ${clock}`;
 }
