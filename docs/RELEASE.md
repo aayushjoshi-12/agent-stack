@@ -7,7 +7,7 @@ history checks below still hold; re-run them before publishing anyway.
 
 ## Done
 
-- [x] No secrets in the current tree: a scan for OpenRouter, OpenAI-style, Telegram, GitHub and
+- [x] No secrets in the current tree (re-checked 2026-11-28): a scan for OpenRouter, OpenAI-style, Telegram, GitHub and
       AWS key shapes finds only the obviously fake values in tests.
 - [x] No secrets in history: no commit ever added an `sk-or-...` string, a `.env` or a database.
 - [x] `.env`, `.env.*` (except `.env.example`), `agent.db`, `tmp/` and the agent workspace are
@@ -22,8 +22,12 @@ history checks below still hold; re-run them before publishing anyway.
 - [ ] **Telegram.** Revoke the bot token that was used during development (BotFather, `/revoke`)
       and issue a new one; set `/setjoingroups` to Disable if the bot should only answer you.
 - [x] **Package metadata.** `description` in `pyproject.toml` is set (checked 2026-11-26).
-- [ ] **Personal paths and names** in `docs/` and `STATUS.md`: read once for anything private
-      (project names, home directories, chat IDs) before publishing.
+- [x] **Personal paths and names** (scanned 2026-11-28, every tracked file): no home
+      directories, chat IDs, tailnet names or real keys; the key-shaped strings are fake test
+      values and one npm integrity hash. Two things stay by choice, decide before publishing:
+      - [ ] the author email in `pyproject.toml` (it becomes public with the repo and on PyPI);
+      - [ ] "Haridwar" as the sample city in `tests/unit/test_persistent_memory.py` and
+            `tests/unit/test_hardening.py`, if it is your real city.
 
 ## Open: needs a real terminal
 

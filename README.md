@@ -14,6 +14,10 @@ core.
 - [docs/design/source-design-document.md](docs/design/source-design-document.md) — the
   original architecture design document.
 - [docs/decisions/](docs/decisions/) — architecture decision records.
+- [docs/diagrams/](docs/diagrams/) — how it fits together: moving parts, run loop, context,
+  approvals, storage and history, events.
+
+![Every moving part, as wired in app/bootstrap.py](docs/diagrams/01-moving-parts.svg)
 
 ## Core ideas
 
