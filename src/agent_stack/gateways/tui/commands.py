@@ -72,6 +72,7 @@ class CommandsMixin(App[None]):
             "compact": ("summarise the conversation to free context: /compact [focus]", None),
             "mcp": ("MCP servers: state and tool counts", self.action_show_mcp),
             "memories": ("review memories the assistant suggested keeping", self.action_memories),
+            "gc": ("report what deleted chats left behind (deletes nothing)", self.action_gc),
             "export": ("save this conversation to a file: /export [md|json] [path]", None),
             "image": ("attach an image: /image <path> (or type @path in the prompt)", None),
             "help": ("keyboard shortcuts", self.action_help),
@@ -194,6 +195,20 @@ class CommandsMixin(App[None]):
             servers = await self.application.mcp_servers()
             lines = [s.line() for s in servers] or ["No MCP servers (add them to .mcp.json)."]
             self.notify("\n".join(lines), title="MCP servers", timeout=15)
+
+        self._spawn(show())
+
+    def action_gc(self) -> None:
+        """``/gc``: a dry run of storage GC; deleting is ``agent-stack gc --apply``."""
+        collector = self.application.storage_gc
+        if collector is None:
+            self.notify("Storage GC is not available here.")
+            return
+
+        async def show() -> None:
+            report = await collector.collect()
+            text = report.text().replace("--apply deletes", "agent-stack gc --apply deletes")
+            self.notify(text, title="Storage GC", timeout=20)
 
         self._spawn(show())
 

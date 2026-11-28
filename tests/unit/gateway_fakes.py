@@ -126,6 +126,8 @@ class FakeApplication:
     async def drain_background(self) -> None:
         self.drained = True
 
+    storage_gc: Any = None  # agent-stack gc's collector (P50); /gc runs a dry run of it
+
     # memory suggestions (P53): set `memory_suggester` to anything to turn them on
     memory_suggester: Any = None
     suggested: list[Any] = []  # noqa: RUF012 - replaced per test, never mutated in place

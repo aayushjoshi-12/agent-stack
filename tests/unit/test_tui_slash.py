@@ -214,3 +214,25 @@ async def test_memories_command_keeps_edits_and_rejects_suggestions() -> None:
         assert not isinstance(app.screen, MemoriesScreen)
     assert fake.kept == [("m0", None, None), ("m2", "os", "macOS 15")]
     assert fake.rejected == ["m1"]
+
+
+async def test_slash_gc_reports_a_dry_run_and_deletes_nothing() -> None:
+    from agent_stack.persistence.gc import GcReport
+
+    app, fake = _app()
+    calls: list[bool] = []
+
+    class Collector:
+        async def collect(self, *, apply: bool = False) -> GcReport:
+            calls.append(apply)
+            return GcReport(applied=apply, artifacts=["0" * 32], bytes=10)
+
+    fake.storage_gc = Collector()
+    async with app.run_test(size=(120, 40)) as pilot:
+        prompt = app.query_one("#prompt", PromptArea)
+        prompt.load_text("/gc")
+        await pilot.press("enter")
+        await _settle(pilot)
+        assert calls == [False] and fake.sent == []
+        text = "\n".join(str(n.message) for n in app._notifications)
+        assert "Would delete" in text and "agent-stack gc --apply" in text and "0" * 32 in text
