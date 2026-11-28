@@ -180,6 +180,31 @@ async def test_the_fallback_answers_and_its_usage_is_recorded() -> None:
     assert usage[0]["model"] == "fallback-model" and usage[0]["cost_usd"] == 0.001
 
 
+async def test_after_a_failover_the_primary_is_skipped_until_the_window_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [1000.0]
+    monkeypatch.setattr(runtime_module, "_now", lambda: now[0])
+    bus = Bus()
+    down = [ProviderError(503)] * (runtime_module._RETRIES + 1)
+    primary = Flaky([*down, AIMessage(content="primary is back")])
+    fallback = Flaky([AIMessage(content="one"), AIMessage(content="two")])
+    runtime = _runtime(primary, fallback, bus=bus)
+
+    assert (await _run(runtime)).content == "one"
+    assert primary.calls == runtime_module._RETRIES + 1
+    spent = len(_retries(bus))
+
+    now[0] += runtime_module._PRIMARY_DOWN_SECONDS - 1  # a later run, inside the window
+    assert (await _run(runtime)).content == "two"
+    assert primary.calls == runtime_module._RETRIES + 1  # not asked: no retry budget spent
+    assert len(_retries(bus)) == spent
+
+    now[0] += 2  # the window is over: the primary is asked again
+    assert (await _run(runtime)).content == "primary is back"
+    assert fallback.calls == 2
+
+
 async def test_a_stream_that_already_showed_text_is_not_retried() -> None:
     model = StreamsThenDrops([])
     with pytest.raises(httpx.ReadError):

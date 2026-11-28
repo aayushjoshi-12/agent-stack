@@ -142,6 +142,11 @@ _T = TypeVar("_T")
 _RETRIES = 4
 _BACKOFF_CAP = 20.0
 _RETRY_AFTER_CAP = 60.0
+#: After a failover, calls go straight to the fallback model for this long, across runs: a dead
+#: primary is not asked again (with its whole retry budget) on every step. Then it is tried again.
+_PRIMARY_DOWN_SECONDS = 300.0
+#: The clock for that window (a module attribute so tests can move it).
+_now = time.monotonic
 
 #: Streamed text is published at most this often, or once this much has gathered (P45).
 _DELTA_SECONDS = 0.05
@@ -239,6 +244,8 @@ class AgentRuntime:
         self._model = model
         #: Asked with the same input when ``model`` gives up (P51).
         self._fallback = fallback_model
+        #: ``_now()`` before which the primary is skipped: it just failed over to the fallback.
+        self._primary_down_until = 0.0
         #: False once the model turned out not to stream: later calls go straight to ``ainvoke``.
         self._streams = True
         self._tool_executor = tool_executor
@@ -871,7 +878,8 @@ class AgentRuntime:
         deadline (``_within``) and ``cancel`` cut a backoff short. When the model gives up, or
         fails for good (bad model id, auth), the fallback model gets the same input. Nothing is
         retried once a streamed delta was published: the user already saw that text.
-        ``notify`` gets each retry as ``model.retry`` data.
+        ``notify`` gets each retry as ``model.retry`` data. Once the fallback answered for a
+        primary that gave up, the primary is skipped for :data:`_PRIMARY_DOWN_SECONDS`.
         """
         shown = False
 
@@ -883,11 +891,17 @@ class AgentRuntime:
 
         names = [self._agent.model, self._agent.fallback_model or "the fallback model"]
         models = [self._model, *([self._fallback] if self._fallback is not None else [])]
-        for index, model in enumerate(models):
+        first = 1 if len(models) > 1 and _now() < self._primary_down_until else 0
+        if first:
+            _LOG.info("%s failed over recently; asking %s", names[0], names[1])
+        for index, model in enumerate(models[first:], start=first):
             attempt = 0
             while True:
                 try:
-                    return await self._ask(model, model_input, emit_seen if emit else None, cancel)
+                    reply = await self._ask(model, model_input, emit_seen if emit else None, cancel)
+                    if index > 0 and not first:
+                        self._primary_down_until = _now() + _PRIMARY_DOWN_SECONDS
+                    return reply
                 except AgentStackError:
                     raise  # cancelled, out of time: not the provider's failure
                 except Exception as exc:
