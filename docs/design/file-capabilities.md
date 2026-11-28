@@ -55,4 +55,9 @@ at the workspace root.
 - `test_read_topic_on_demand_scoped_to_memory_dir` — path traversal rejected.
 - `test_write_topic_updates_index_entry`.
 
-**Defer:** automatic extraction (P21), topic GC/merge, versioned memory.
+**Tidy.** `agent-stack memory tidy` reports index lines without a topic file, topic files
+missing from the index and near-duplicate topics (same name ignoring plurals and word order,
+or 60% shared body words). `--apply` fixes the index and has the small model merge each
+duplicate pair into the older topic, deleting the newer one; a failed merge changes nothing.
+
+**Defer:** automatic extraction (P21), versioned memory.

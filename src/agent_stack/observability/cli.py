@@ -52,6 +52,16 @@ def _parser() -> argparse.ArgumentParser:
     history_cli.add_parsers(sub)
     gc = sub.add_parser("gc", help="report (or --apply: delete) what deleted chats left behind")
     gc.add_argument("--apply", action="store_true", help="delete; without it nothing is deleted")
+    memory = sub.add_parser("memory", help="the workspace's file memory (.agent/memory/)")
+    memory_sub = memory.add_subparsers(dest="memory_command", required=True)
+    tidy = memory_sub.add_parser(
+        "tidy", help="report (or --apply: fix) index drift and near-duplicate topics"
+    )
+    tidy.add_argument(
+        "--apply",
+        action="store_true",
+        help="fix the index and merge duplicates with the small model",
+    )
     tui = sub.add_parser("tui", help="run the Textual terminal UI gateway")
     tui.add_argument("--session", default=None, help="continue this conversation")
     resume = sub.add_parser("resume", help="continue a conversation in the terminal UI")
@@ -174,6 +184,36 @@ def _gc(apply: bool) -> int:
     return 0
 
 
+def _memory_tidy(apply: bool) -> int:
+    import asyncio
+
+    from dotenv import load_dotenv
+
+    from agent_stack.core.errors import ConfigurationError
+    from agent_stack.memory import MemoryIndex
+    from agent_stack.memory import tidy as memory_tidy
+    from agent_stack.models.factory import build_model
+
+    load_dotenv()  # the model's API key, as the app's own bootstrap does
+    config = AppConfig.from_env()
+    memory = MemoryIndex(config.workspace)
+    report = memory_tidy.scan(memory)
+    print(report.text())
+    if not apply:
+        if report.dead_lines or report.unindexed or report.duplicates:
+            print("Dry run: nothing changed. Run with --apply to fix.")
+        return 0
+    model = None
+    if report.duplicates:
+        try:
+            model = build_model(config.small_model or config.model)
+        except ConfigurationError as exc:
+            print(f"memory tidy: no model for merging ({exc})", file=sys.stderr)
+    for line in asyncio.run(memory_tidy.apply(memory, report, model)):
+        print(line)
+    return 0
+
+
 def _ideas(parsed: argparse.Namespace) -> int:
     inbox = IdeaInbox(AppConfig.from_env().home)
     try:
@@ -209,6 +249,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _ideas(parsed)
     if parsed.command == "gc":
         return _gc(parsed.apply)
+    if parsed.command == "memory":
+        return _memory_tidy(parsed.apply)
     if parsed.command == "tui":
         return _run_tui(parsed.session)
     if parsed.command == "resume":
