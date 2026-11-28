@@ -373,12 +373,17 @@ export default function Page() {
   const builtins: SlashCommand[] = useMemo(
     () => [
       { name: "new", description: "start a new conversation", kind: "builtin" },
-      { name: "rewind", description: "go back to an earlier message", kind: "builtin" },
+      { name: "rewind", description: "go back to an earlier message", kind: "builtin", idle: true },
       { name: "branches", description: "draw this conversation's branches", kind: "builtin" },
       { name: "share", description: "name this point so another chat can open it", kind: "builtin" },
       { name: "mode", description: "approval mode: /mode auto or /mode ask", kind: "builtin" },
       { name: "model", description: "show or switch the model: /model provider:name", kind: "builtin" },
-      { name: "compact", description: "summarise the conversation to free context: /compact [focus]", kind: "builtin" },
+      {
+        name: "compact",
+        description: "summarise the conversation to free context: /compact [focus]",
+        kind: "builtin",
+        idle: true,
+      },
       { name: "export", description: "download this conversation: /export [md|json]", kind: "builtin" },
     ],
     [],

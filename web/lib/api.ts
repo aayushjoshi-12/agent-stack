@@ -62,7 +62,13 @@ export type BranchDiff = {
   text: string;
 };
 
-export type SlashCommand = { name: string; description: string; kind: "skill" | "builtin" | "mcp" };
+export type SlashCommand = {
+  name: string;
+  description: string;
+  kind: "skill" | "builtin" | "mcp";
+  /** A built-in that changes the conversation, so it waits until no run is going. */
+  idle?: boolean;
+};
 
 export type ChangedFile = { path: string; kind: "created" | "modified"; edits: number; added: number; removed: number };
 export type ChangedFileDetail = ChangedFile & {

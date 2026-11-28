@@ -90,9 +90,14 @@ export function Composer({
     const value = text.trim();
     if ((!value && images.length === 0) || disabled) return;
     const typed = /^\/([A-Za-z][\w-]*)(?:\s+(.*))?$/s.exec(value);
-    if (running && typed) return; // a command waits for the run; plain text is queued into it
     const word = typed?.[1]?.toLowerCase();
     const builtin = typed && word ? commands.find((c) => c.kind === "builtin" && c.name === word) : undefined;
+    // During a run plain text is queued into it and most built-ins run at once; a skill or a
+    // built-in that changes the conversation waits for the run to end.
+    if (running && typed && (!builtin || builtin.idle)) {
+      onNotice(`/${word} waits until the run finishes.`);
+      return;
+    }
     setText("");
     if (typed && builtin && images.length === 0) onCommand(builtin.name, (typed[2] ?? "").trim());
     else {
