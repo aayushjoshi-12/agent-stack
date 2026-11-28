@@ -882,7 +882,7 @@ class AgentRuntime:
                 run_id=run_id,
                 session_id=session_id,
                 parent_run_id=parent_run_id,
-                data=data,
+                data={**data, "step": step},
             )
 
         return lambda: self._call_model(model_input, emit, cancel, notify)
@@ -938,8 +938,9 @@ class AgentRuntime:
         A transient error (rate limit, 5xx, timeout, dropped connection) is asked again after a
         jittered backoff or the provider's Retry-After, up to :data:`_RETRIES` times; the run's
         deadline (``_within``) and ``cancel`` cut a backoff short. When the model gives up, or
-        fails for good (bad model id, auth), the fallback model gets the same input. Nothing is
-        retried once a streamed delta was published: the user already saw that text.
+        fails for good (bad model id, auth), the fallback model gets the same input. A stream that
+        dropped after publishing deltas is retried too: its ``model.retry`` carries
+        ``discard_partial`` so gateways clear that step's partial text before the new stream.
         ``notify`` gets each retry as ``model.retry`` data. Once the fallback answered for a
         primary that gave up, the primary is skipped for :data:`_PRIMARY_DOWN_SECONDS`.
         """
@@ -967,8 +968,7 @@ class AgentRuntime:
                 except AgentStackError:
                     raise  # cancelled, out of time: not the provider's failure
                 except Exception as exc:
-                    if shown:
-                        raise
+                    discard, shown = shown, False
                     error = error_text(exc)
                     if transient(exc) and attempt < _RETRIES:
                         attempt += 1
@@ -997,6 +997,7 @@ class AgentRuntime:
                                 "model": names[index + 1] if fallback else names[index],
                                 "fallback": fallback,
                                 "text": text,
+                                "discard_partial": discard,
                             }
                         )
                     if fallback:

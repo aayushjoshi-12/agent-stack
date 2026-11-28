@@ -828,6 +828,14 @@ async def _feed_deltas(
     known = env_secrets()
     redactors: dict[tuple[Any, Any], StreamRedactor] = {}
     async for event in application.subscribe(run_id):
+        if event.type is EventType.MODEL_RETRY and event.data.get("discard_partial"):
+            # In order with the deltas: the browser drops the step's partial text, then the
+            # retry's stream starts afresh (the logged model.retry only shows the notice).
+            step = event.data.get("step")
+            redactors = {k: r for k, r in redactors.items() if k[0] != step}
+            discard = {"step": step, "kind": "text", "text": "", "discard": True}
+            deltas.put_nowait(replace(event, type=EventType.ASSISTANT_DELTA, data=discard))
+            continue
         if event.type is not EventType.ASSISTANT_DELTA:
             continue
         key = (event.data.get("step"), event.data.get("kind"))

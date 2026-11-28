@@ -252,6 +252,22 @@ test("deltas grow one streaming bubble and the final message replaces it in plac
   assert.ok(bubble && bubble.kind === "assistant" && bubble.eventId);
 });
 
+test("a dropped stream's partial text is discarded before its retry streams again", () => {
+  const discard: ApiEvent = { ...delta("", 0), data: { step: 0, kind: "text", text: "", discard: true } };
+  const s = play([
+    ev("run.started"),
+    delta("hmm", 0, "reasoning"),
+    delta("Half an ans", 0),
+    discard,
+    ev("model.retry", { text: "model error (connection reset); retrying in 0.4s (1 of 4)", discard_partial: true }),
+    delta("The whole answer", 0),
+  ]);
+  assert.deepEqual(shape(s), [
+    ["notice", "model error (connection reset); retrying in 0.4s (1 of 4)", undefined],
+    ["assistant", "The whole answer", true],
+  ]);
+});
+
 test("a step that ends in tool calls only drops its streamed bubble; the next step streams anew", () => {
   const s = play([
     ev("run.started"),

@@ -338,6 +338,30 @@ async def test_the_stream_forwards_live_deltas_and_a_reconnect_replays_the_final
         assert resumed[0]["data"]["content"] == reply
 
 
+async def test_a_dropped_stream_is_retried_and_its_partial_text_discarded_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import agent_stack.core.runtime as runtime_module
+
+    monkeypatch.setattr(runtime_module, "_BACKOFF_CAP", 0.01)
+    dropped = [AIMessageChunk(content="Half an answer, " * 8), httpx.ReadError("reset")]
+    whole = [AIMessageChunk(content="The whole answer. " * 8)]
+    model = FakeStreamingModel([dropped, whole], delay=0.02)  # type: ignore[list-item]
+    async for client in _client(_application(tmp_path, model)):
+        _, run_id = await _start(client)
+        live = _events((await client.get(f"/runs/{run_id}/events", headers=HEADERS)).text)
+
+        deltas = [e["data"] for e in live if e["type"] == "assistant.delta"]
+        cut = next(i for i, d in enumerate(deltas) if d.get("discard"))
+        assert "Half an" in "".join(d["text"] for d in deltas[:cut])
+        after = "".join(d["text"] for d in deltas[cut + 1 :])
+        assert "Half" not in after and after.startswith("The whole answer.")
+        retry = next(e for e in live if e["type"] == "model.retry")
+        assert retry["data"]["discard_partial"] is True
+        final = next(e for e in live if e["type"] == "assistant.message")
+        assert final["data"]["content"] == "The whole answer. " * 8
+
+
 async def test_live_deltas_redact_a_key_split_across_two_chunks(tmp_path: Path) -> None:
     key = "sk-or-v1-0123456789abcdef0123456789abcdef"
     words = ("Your key is ", key[:12], key[12:], ", keep it safe. " + "x" * 80)

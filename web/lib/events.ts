@@ -150,6 +150,12 @@ function settle(items: Item[], key: string, item: Item | null): Item[] {
  */
 function applyDelta(state: LiveState, event: ApiEvent): LiveState {
   const step = num(event.data.step);
+  if (event.data.discard === true) {
+    // The stream dropped mid-reply and is asked again (P51): its partial text goes.
+    const gone = [deltaKey(event.run_id, step, "assistant"), deltaKey(event.run_id, step, "reasoning")];
+    const items = state.items.filter((i) => !gone.includes(i.key));
+    return items.length === state.items.length ? state : { ...state, items };
+  }
   const text = str(event.data.text);
   if (!isRoot(state, event) || !text || step < (state.finals[event.run_id] ?? 0)) return state;
   const kind = event.data.kind === "reasoning" ? "reasoning" : "assistant";

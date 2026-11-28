@@ -109,6 +109,9 @@ class RunsMixin(App[None]):
                 Hint(f"context compacted: {event.data.get('messages', 0)} messages summarised")
             )
         elif event.type is EventType.MODEL_RETRY and event.parent_run_id is None:
+            if event.data.get("discard_partial") and tab.streaming is not None:
+                tab.streaming.remove()  # the stream dropped mid-reply; the retry streams anew
+                tab.streaming = None
             tab.mount(Hint(str(event.data.get("text", "retrying the model call"))))
         elif event.parent_run_id is not None and event.run_id != tab.run_id:
             pass  # child-run detail stays out of the parent conversation

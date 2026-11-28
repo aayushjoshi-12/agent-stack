@@ -63,12 +63,14 @@ class Flaky:
 
 
 class StreamsThenDrops(Flaky):
-    """Streams one chunk, then the connection drops."""
+    """The first stream sends one chunk, then the connection drops; later ones answer."""
 
     async def astream(self, messages: Any, **kwargs: Any) -> AsyncIterator[AIMessageChunk]:
         self.calls += 1
-        yield AIMessageChunk(content="half an answer")
-        raise httpx.ReadError("connection reset")
+        if self.calls == 1:
+            yield AIMessageChunk(content="half an ans")
+            raise httpx.ReadError("connection reset")
+        yield AIMessageChunk(content="the whole answer")
 
 
 def _runtime(model: Any, fallback: Any = None, bus: Bus | None = None) -> AgentRuntime:
@@ -205,11 +207,26 @@ async def test_after_a_failover_the_primary_is_skipped_until_the_window_ends(
     assert fallback.calls == 2
 
 
-async def test_a_stream_that_already_showed_text_is_not_retried() -> None:
+async def test_a_stream_that_dropped_after_showing_text_is_retried_and_says_to_discard_it() -> None:
+    bus = Bus()
     model = StreamsThenDrops([])
-    with pytest.raises(httpx.ReadError):
-        await _run(_runtime(model, Flaky([AIMessage(content="never")]), bus=Bus()))
-    assert model.calls == 1
+    reply = await _run(_runtime(model, bus=bus))
+    assert reply.content == "the whole answer" and model.calls == 2
+    kinds = [
+        (e.type, e.data.get("text") if e.type is EventType.ASSISTANT_DELTA else None)
+        for e in bus.published
+        if e.type in (EventType.ASSISTANT_DELTA, EventType.MODEL_RETRY)
+    ]
+    assert kinds == [
+        (EventType.ASSISTANT_DELTA, "half an ans"),
+        (EventType.MODEL_RETRY, None),
+        (EventType.ASSISTANT_DELTA, "the whole answer"),
+    ]
+    (retry,) = _retries(bus)
+    assert retry["discard_partial"] is True and retry["step"] == 0
+    flaky = Bus()
+    await _run(_runtime(Flaky([ProviderError(503), AIMessage(content="ok")]), bus=flaky))
+    assert _retries(flaky)[0]["discard_partial"] is False
 
 
 def test_openrouter_models_have_the_sdk_retries_off(monkeypatch: pytest.MonkeyPatch) -> None:

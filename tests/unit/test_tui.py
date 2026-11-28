@@ -216,6 +216,24 @@ async def test_a_streamed_step_that_ends_in_tool_calls_only_leaves_no_empty_mess
         assert list(app.tab.query(AgentMessage)) == []
 
 
+async def test_a_retry_after_a_dropped_stream_clears_the_partial_reply() -> None:
+    app = _app()
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        app.tab.run_id = "run-1"
+        app.handle_event(event(EventType.ASSISTANT_DELTA, text="Half an ans", kind="text", step=0))
+        app.handle_event(
+            event(EventType.MODEL_RETRY, text="retrying in 0.4s", discard_partial=True, step=0)
+        )
+        app.handle_event(event(EventType.ASSISTANT_DELTA, text="The whole", kind="text", step=0))
+        app.handle_event(event(EventType.ASSISTANT_MESSAGE, content="The whole answer"))
+        await _settle(pilot)
+        assert [m.source for m in app.tab.query(AgentMessage)] == ["The whole answer"]
+        text = _chat_text(app)
+
+    assert "Half an ans" not in text and "retrying in 0.4s" in text
+
+
 async def test_tui_run_failure_shows_error_notice_and_state() -> None:
     application = FakeApplication(
         events=[event(EventType.RUN_STARTED), event(EventType.RUN_FAILED, error="boom")]

@@ -65,7 +65,8 @@ class FakeChatModel:
 class FakeStreamingModel(FakeChatModel):
     """A scripted model that streams: each reply is a list of `AIMessageChunk`s.
 
-    `delay` sleeps before every chunk (to test coalescing and cancellation mid-stream). `ainvoke`
+    `delay` sleeps before every chunk (to test coalescing and cancellation mid-stream); an
+    exception in a reply is raised there (a dropped stream). `ainvoke`
     returns the summed chunks, as a real model would.
     """
 
@@ -83,6 +84,8 @@ class FakeStreamingModel(FakeChatModel):
         for chunk in self._replies.pop(0):
             if self.delay:
                 await asyncio.sleep(self.delay)
+            if isinstance(chunk, Exception):  # the connection drops mid-stream
+                raise chunk
             yield chunk
 
     async def ainvoke(self, messages: Any, **kwargs: Any) -> AIMessage:
