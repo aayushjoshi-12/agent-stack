@@ -15,7 +15,10 @@ wrote, so both are reachable by prompt injection.
   that declares it, the run may call only those tools plus the two skill tools; any other call is
   an error result and never reaches the approval prompt. Listed tools that need approval still
   need it. Several loaded skills intersect. The scope lives on the run's `RunContext`
-  (`SkillScope`) and ends with the run. Names must match ours, after Claude Code names (`Read`,
+  (`SkillScope`) and ends with the run, on purpose (decided 2026-11-28): the restriction only
+  narrows on top of the user's own permissions and approvals, so a later run is still governed
+  by those, while carrying it over would block tools in an unrelated follow-up for no visible
+  reason. A later run that needs the skill loads it again. Names must match ours, after Claude Code names (`Read`,
   `Bash`, ...) are mapped to them; `Bash(git:*)` allows `run_command` per call only for matching,
   unchained commands, and an argument pattern that cannot be checked (`Read(./src/**)`) matches
   nothing, which blocks (the safe failure).
