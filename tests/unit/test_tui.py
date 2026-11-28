@@ -24,6 +24,7 @@ from agent_stack.gateways.tui.render import diff_kind
 from agent_stack.gateways.tui.rows import (
     AgentMessage,
     Disclosure,
+    Hint,
     Notice,
     SubagentRow,
     UserMessage,
@@ -230,6 +231,19 @@ async def test_tui_run_failure_shows_error_notice_and_state() -> None:
         assert app.tab.outcome == "failed"
 
     assert "error: boom" in text
+
+
+async def test_compaction_and_model_retries_are_quiet_hints_not_errors() -> None:
+    app = _app()
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        app.handle_event(event(EventType.CONTEXT_COMPACTED, messages=12))
+        app.handle_event(event(EventType.MODEL_RETRY, text="model busy, retrying in 2s"))
+        await _settle(pilot)
+        hints = [str(h.render()) for h in app.tab.query(Hint)]
+        assert list(app.tab.query(Notice)) == []
+        assert any("12 messages summarised" in h for h in hints)
+        assert any("retrying in 2s" in h for h in hints)
 
 
 # ── tool cards ───────────────────────────────────────────────────────────────
