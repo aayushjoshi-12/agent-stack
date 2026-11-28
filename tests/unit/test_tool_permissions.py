@@ -319,6 +319,20 @@ def test_coder_is_registered_within_the_parents_tools(
     assert coder.model == app.agent.model
 
 
+def test_researcher_reads_and_searches_but_cannot_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")
+    app = build_application(AppConfig(workspace=tmp_path / "ws", db_path=tmp_path / "i.db"))
+    researcher = next(s.agent for s in app.agent.subagents if s.name == "researcher")
+    narrowed = inherit(researcher, app.agent, SkillScope())
+    names = {t.name for t in narrowed.tools}
+    assert {"web_search", "web_fetch", "read_file", "grep_files"} <= names
+    assert not names & {"write_file", "edit_file", "run_command"}
+    assert names == {t.name for t in researcher.tools}  # nothing it has is cut by the parent
+    assert "cites the URL" in researcher.system_prompt
+
+
 def test_claude_code_names_and_bash_patterns_parse_and_translate(tmp_path: Path) -> None:
     _skill(tmp_path, "vendored", "Read, Grep, Bash(git add:*), Bash(git status:*), Read(./src/**)")
     (meta,) = SkillLoader([tmp_path]).discover()
