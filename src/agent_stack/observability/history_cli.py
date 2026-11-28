@@ -75,6 +75,8 @@ async def _run(app: Application, args: argparse.Namespace) -> int:
         if not hasattr(store, "list_all"):
             raise PersistenceError("this session store cannot list every conversation")
         for session in await store.list_all(200):
+            if "::" in session.id:
+                continue  # a subagent's run, not a conversation (the pickers hide it too)
             parent = f"  (branch of {session.branch_of})" if session.branch_of else ""
             print(f"{session.id}  {session.title or 'untitled'}{parent}")
         return 0

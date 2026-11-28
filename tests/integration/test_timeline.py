@@ -9,6 +9,7 @@ import pytest
 from agent_stack.app.timeline import parse_ref, render_ascii, render_mermaid
 from agent_stack.core.errors import PersistenceError
 from agent_stack.core.run import RunRequest
+from agent_stack.core.session import Session
 from agent_stack.gateways.base import MessageEnvelope
 from tests.fakes import FakeChatModel, ai, call
 from tests.integration.test_changes import World, _world
@@ -221,8 +222,10 @@ async def test_the_command_line_drives_the_same_operations(
     assert code == 0 and (w.workspace / "b.txt").exists()
     code, out = await cli("rewind", "s1", "99")
     assert code == 1 and out.startswith("error:")
+    await w.app.session_store.save(Session(id="s1::explorer::ab12", owner_id="u1", agent_name="x"))
     code, out = await cli("sessions")
     assert code == 0 and "(branch of s1)" in out
+    assert "::explorer::" not in out  # a subagent's session is not a conversation
 
 
 async def test_agent_tools_name_read_and_draw(tmp_path: Path) -> None:
