@@ -2186,7 +2186,9 @@ and a run falls back to a configured second model when the first keeps failing.
 **Acceptance:**
 - Fake-model tests: fails N times then answers; a 400 is not retried; retries stop at the limit;
   Retry-After honoured; cancel during a backoff stops the run at once; a bad primary goes to the
-  fallback, whose usage (model, cost) is recorded; a stream that showed text is not retried;
+  fallback, whose usage (model, cost) is recorded; a stream that showed text is not retried
+  (since 2026-11-28 it is: `model.retry` carries `discard_partial` and the UIs drop that step's
+  partial text);
   agent models have the OpenRouter SDK's retries off, side models keep them.
 - Smoke with a real model through the real app: a local proxy answers 429 (Retry-After 1) then
   503, two `model.retry` events, then the real answer; a bad primary model id fails over to a
