@@ -111,7 +111,7 @@ _HELP = (
     "/<skill> [request]  run a skill (type / to see them)\n"
     "/cost  what this conversation has cost (tokens and dollars)\n"
     "/mcp  the MCP servers, their state and tool counts\n"
-    "/memories  what is remembered about you (forget any), and suggestions to keep or reject\n"
+    "/memories  what is remembered about you (forget any), and suggestions to keep, edit or reject\n"
     "/status  where you are and what is running\n"
     "/cancel  stop the current run"
 )
@@ -199,6 +199,7 @@ class _Chat:
     approvals: dict[str, tuple[str, str, int, str]] = field(default_factory=dict)
     rewind: list[LineTurn] = field(default_factory=list)  # snapshot behind the /rewind buttons
     kept: list[str] = field(default_factory=list)  # memory keys behind the /memories buttons
+    editing: tuple[str, int] | None = None  # (suggestion id, its message): the next text edits it
 
     @property
     def busy(self) -> bool:
@@ -470,6 +471,11 @@ class TelegramGateway:
     async def _on_text(self, chat: _Chat, text: str, key: str) -> None:
         if not text:
             return
+        if chat.editing is not None:  # a reply to "send the edit as key: value"; a command cancels
+            editing, chat.editing = chat.editing, None
+            if not text.startswith("/"):
+                await self._keep_edited(chat, *editing, text)
+                return
         command, _, argument = text.partition(" ")
         command = command.split("@", 1)[0].lower()  # "/new@mybot" in group chats
         argument = argument.strip()
@@ -998,7 +1004,11 @@ class TelegramGateway:
         except Exception:  # a nicety: never disturb the chat
             return False
         for row in rows:
-            buttons = [_button("Keep", f"ms:a:{row.id}"), _button("Reject", f"ms:r:{row.id}")]
+            buttons = [
+                _button("Keep", f"ms:a:{row.id}"),
+                _button("Edit", f"ms:e:{row.id}"),
+                _button("Reject", f"ms:r:{row.id}"),
+            ]
             await self._say(
                 chat, f"Remember this?\n{row.key}: {row.value}", {"inline_keyboard": [buttons]}
             )
@@ -1006,6 +1016,11 @@ class TelegramGateway:
 
     async def _on_memory(self, chat: _Chat, callback_id: str, message_id: int, data: str) -> None:
         _, verdict, sid = [*data.split(":", 2), "", ""][:3]
+        if verdict == "e":
+            chat.editing = (sid, message_id)
+            await self._api.answer_callback_query(callback_id)
+            await self._say(chat, "Send the memory as key: value (any command cancels).")
+            return
         try:
             if verdict == "a":
                 row = await self._app.accept_memory_suggestion(chat.principal, sid)
@@ -1020,6 +1035,26 @@ class TelegramGateway:
             callback_id, "Saved" if verdict == "a" else "Rejected"
         )
         await self._edit(chat.chat_id, message_id, text)
+
+    async def _keep_edited(self, chat: _Chat, sid: str, message_id: int, text: str) -> None:
+        key, sep, value = text.partition(":")
+        if not sep or not key.strip() or not value.strip():
+            chat.editing = (sid, message_id)
+            await self._say(chat, "Write it as key: value, or send a command to cancel.")
+            return
+        try:
+            row = await self._app.accept_memory_suggestion(
+                chat.principal, sid, key.strip(), value.strip()
+            )
+        except KeyError:
+            await self._say(chat, "That suggestion was already decided.")
+            return
+        except ValueError as exc:
+            await self._say(chat, f"Not saved: {exc}")
+            return
+        text = f"Remembered: {row.key}: {row.value}"
+        await self._edit(chat.chat_id, message_id, text)
+        await self._say(chat, text)
 
     async def _on_approval(self, chat: _Chat, callback_id: str, data: str) -> None:
         _, approval_id, verdict = data.split(":", 2)

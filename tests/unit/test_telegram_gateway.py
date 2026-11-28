@@ -1451,6 +1451,7 @@ async def test_memory_suggestions_come_with_keep_and_reject_buttons() -> None:
         "inline_keyboard": [
             [
                 {"text": "Keep", "callback_data": "ms:a:m1"},
+                {"text": "Edit", "callback_data": "ms:e:m1"},
                 {"text": "Reject", "callback_data": "ms:r:m1"},
             ]
         ]
@@ -1466,6 +1467,33 @@ async def test_memory_suggestions_come_with_keep_and_reject_buttons() -> None:
     assert api.answers[-1] == ("cb-ms:a:m1", "Already decided.")
     await _say(gateway, "/memories")
     assert api.texts()[-1] == "Nothing remembered yet."
+
+
+async def test_a_memory_suggestion_is_edited_by_the_next_message() -> None:
+    from types import SimpleNamespace
+
+    app = FakeApplication(events=_reply_events("hi"))
+    app.memory_suggester = object()
+    app.suggested = [
+        SimpleNamespace(id="m1", key="editor", value="Helix", run_id="run-1"),
+        SimpleNamespace(id="m2", key="shell", value="fish", run_id="run-1"),
+    ]
+    gateway, api = _gateway(app)
+
+    await gateway.handle_update(_callback("ms:e:m1"))
+    assert api.texts()[-1] == "Send the memory as key: value (any command cancels)."
+    await _say(gateway, "no colon here")
+    assert api.texts()[-1] == "Write it as key: value, or send a command to cancel."
+    await _say(gateway, "editor: Helix 25, with the default keymap")
+    assert app.kept == [("m1", "editor", "Helix 25, with the default keymap")]
+    assert api.edits[-1][1] == 1  # the suggestion's own message is updated
+    assert app.sent == []  # the edit never reached the agent
+
+    await gateway.handle_update(_callback("ms:e:m2"))
+    await _say(gateway, "/status")  # a command cancels the edit and runs
+    await _say(gateway, "shell: zsh")  # now an ordinary message to the agent
+    assert app.kept == [("m1", "editor", "Helix 25, with the default keymap")]
+    assert [e.text for e, _, _ in app.sent] == ["shell: zsh"]
 
 
 async def test_memories_lists_kept_facts_with_forget_buttons() -> None:
