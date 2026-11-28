@@ -108,6 +108,31 @@ async def _subscribe(bus: InMemoryEventBus, run_id: str, into: list[AgentEvent])
     return task
 
 
+async def test_anthropic_thinking_blocks_stream_as_reasoning() -> None:
+    """The chunk shape langchain-anthropic streams (not installed here: a fake of its shape)."""
+    meta = {"model_provider": "anthropic"}
+    chunks = [
+        AIMessageChunk(content=[{"type": "thinking", "thinking": "let me ", "index": 0}]),
+        AIMessageChunk(content=[{"type": "thinking", "thinking": "think", "index": 0}]),
+        AIMessageChunk(content=[{"type": "thinking", "signature": "sig", "index": 0}]),
+        AIMessageChunk(content=[{"type": "text", "text": "Hello", "index": 1}]),
+        AIMessageChunk(content=[], response_metadata=meta),
+    ]
+    bus = Recorder()
+    seen: list[AgentEvent] = []
+    listener = await _subscribe(bus, "r1", seen)
+
+    await _runtime(FakeStreamingModel([chunks]), bus).run(
+        session_id="s", user_id="u", message="hi", run_id="r1"
+    )
+    await listener
+
+    deltas = [(e.data["kind"], e.data["text"]) for e in seen if e.sequence == -1]
+    assert deltas == [("reasoning", "let me "), ("reasoning", "think"), ("text", "Hello")]
+    final = next(e for e in seen if e.type is EventType.MODEL_REASONING)
+    assert final.data == {"text": "let me think"}
+
+
 async def test_deltas_stream_in_order_and_the_final_events_stay_the_same() -> None:
     bus = Recorder()
     model = FakeStreamingModel([_reply_with_reasoning_and_usage()])

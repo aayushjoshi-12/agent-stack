@@ -118,6 +118,20 @@ def reasoning_text(message: AIMessage) -> str:
     return raw if isinstance(raw, str) else ""
 
 
+def _block_reasoning(content: object) -> list[str]:
+    """Reasoning a streamed chunk carries as content blocks: Anthropic's ``thinking`` deltas
+    or LangChain's ``reasoning`` blocks (a signature-only delta has no text and is skipped)."""
+    if not isinstance(content, list):
+        return []
+    return [
+        str(text)
+        for block in content
+        if isinstance(block, Mapping)
+        and block.get("type") in ("thinking", "reasoning")
+        and (text := block.get("thinking") or block.get("reasoning"))
+    ]
+
+
 def usage_data(message: AIMessage) -> dict[str, Any] | None:
     """What one model response consumed, or ``None`` when the provider reported nothing.
 
@@ -889,6 +903,8 @@ class AgentRuntime:
                     reasoning = chunk.additional_kwargs.get("reasoning_content")
                     if isinstance(reasoning, str) and reasoning:
                         await out.add("reasoning", reasoning)
+                    for thought in _block_reasoning(chunk.content):
+                        await out.add("reasoning", thought)
                     if text := chunk.text:
                         await out.add("text", text)
         except (AttributeError, NotImplementedError):
