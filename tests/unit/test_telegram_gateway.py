@@ -770,6 +770,39 @@ async def test_the_command_menu_is_published_when_the_bot_starts() -> None:
     assert {"new", "sessions", "tools", "verbose", "history", "rename", "delete"} <= set(names)
 
 
+async def test_mcp_prompts_join_the_menu_once_the_servers_start() -> None:
+    from agent_stack.gateways.base import SlashCommand
+
+    application = FakeApplication()
+    gateway, api = _gateway(application)
+    api.updates = [[]]
+    published: list[list[str]] = []
+    publish = api.set_my_commands
+
+    async def record(commands: list[tuple[str, str]]) -> None:
+        published.append([name for name, _ in commands])
+        await publish(commands)
+
+    async def start_mcp() -> None:  # the servers bring two prompts, one too long for Telegram
+        application.skill_commands = [
+            SlashCommand("mcp__weather__forecast", "Forecast.", "mcp"),
+            SlashCommand("mcp__everything__completable_prompt", "Long.", "mcp"),
+        ]
+
+    api.set_my_commands = record  # type: ignore[method-assign]
+    application.start_mcp = start_mcp  # type: ignore[method-assign]
+
+    async def stop_soon() -> None:
+        await asyncio.sleep(0.01)
+        gateway.stop()
+
+    await asyncio.gather(gateway.run(), stop_soon())
+
+    assert len(published) == 2 and "mcp__weather__forecast" not in published[0]
+    assert "mcp__weather__forecast" in published[1]
+    assert "mcp__everything__completable_prompt" not in published[1]
+
+
 async def test_non_text_messages_get_a_polite_reply_and_strangers_none() -> None:
     gateway, api = _gateway(FakeApplication())
     photo = {

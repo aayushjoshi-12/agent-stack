@@ -313,17 +313,18 @@ class TelegramGateway:
 
     # ── polling loop ─────────────────────────────────────────────────────────
     def _command_menu(self) -> list[tuple[str, str]]:
-        """The ``/`` menu Telegram shows: the built-ins, then one entry per skill.
+        """The ``/`` menu Telegram shows: the built-ins, then each skill and MCP prompt.
 
         Telegram command names are lower-case letters, digits and underscores (up to 32), so a
         skill called ``system-data-mapping`` appears as ``/system_data_mapping``; the application
-        reads the underscores as hyphens. Telegram allows 100 commands in all.
+        reads the underscores as hyphens. A longer name is left out (cut short it would not run)
+        but still works typed. Telegram allows 100 commands in all.
         """
         menu = list(_COMMANDS)
         taken = {name for name, _ in menu}
         for command in self._app.slash_commands():
-            name = re.sub(r"[^a-z0-9_]", "_", command.name.lower())[:32]
-            if name and name not in taken:
+            name = re.sub(r"[^a-z0-9_]", "_", command.name.lower())
+            if name and len(name) <= 32 and name not in taken:
                 taken.add(name)
                 menu.append((name, command.description[:200] or "Run this skill"))
         return menu[:100]
@@ -332,6 +333,22 @@ class TelegramGateway:
         """Poll until :meth:`stop`; transient network errors back off instead of ending it."""
         with contextlib.suppress(TelegramError):
             await self._api.set_my_commands(self._command_menu())
+        menu_task = asyncio.create_task(self._publish_prompts())
+        try:
+            await self._poll()
+        finally:
+            menu_task.cancel()
+
+    async def _publish_prompts(self) -> None:
+        """Start the MCP servers, then publish the menu again with their prompts in it."""
+        before = self._command_menu()
+        await self._app.start_mcp()
+        menu = self._command_menu()
+        if menu != before:
+            with contextlib.suppress(TelegramError):
+                await self._api.set_my_commands(menu)
+
+    async def _poll(self) -> None:
         offset, delay = 0, 1.0
         while not self._stopped:
             try:
