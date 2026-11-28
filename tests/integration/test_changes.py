@@ -18,6 +18,7 @@ from agent_stack.core.factory import AgentFactory
 from agent_stack.core.run import RunManager
 from agent_stack.core.run_context import RunContext, run_context
 from agent_stack.core.runtime import AgentRuntime
+from agent_stack.core.session import Session
 from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.gateways.base import MessageEnvelope
 from agent_stack.observability.metrics import Metrics
@@ -277,10 +278,15 @@ async def test_deleting_a_conversation_removes_its_change_snapshots(tmp_path: Pa
     await _run(w.app)
     assert list((tmp_path / "changes").rglob("*.after"))
 
+    sub = "s1::coder::ab12"  # a subagent that wrote a file under this chat
+    await w.app.session_store.save(Session(id=sub, owner_id="u1", agent_name="coder"))
+    await w.store.record(session_id=sub, run_id="sub-run", path="b.txt", before=None, after="y")
+
     await w.app.delete_session("s1")
 
     assert await w.app.changed_files("s1") == []
     assert not list((tmp_path / "changes").rglob("*.after"))
+    assert await w.db.query("SELECT id FROM file_changes") == []
 
 
 async def test_the_index_holds_ids_and_paths_never_file_text(tmp_path: Path) -> None:

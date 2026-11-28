@@ -472,9 +472,13 @@ class Application:
 
     async def delete_session(self, session_id: str) -> None:
         """Permanently delete a session and its stored conversation (idempotent)."""
+        # Its subagents' sessions go too; listed first, as deleting the chat drops their rows.
+        family = getattr(self.session_store, "subagent_sessions", None)
+        members = [session_id, *(await family(session_id) if family else [])]
         await self.session_store.delete(session_id)
         if self.change_store is not None:
-            await self.change_store.delete_session(session_id)  # its file snapshots go with it
+            for member in members:  # file snapshots, including a subagent's (coder) edits
+                await self.change_store.delete_session(member)
 
     async def set_session_title(self, session_id: str, title: str) -> None:
         """Name a session once (the first message); an existing title is kept."""
