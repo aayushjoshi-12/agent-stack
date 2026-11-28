@@ -349,6 +349,13 @@ class AgentRuntime:
             await self._session_store.append_messages(session_id, [marker])
         return len(recent)
 
+    async def append_note(self, session_id: str, note: BaseMessage) -> None:
+        """Add one message between runs (a merged branch's notes); waits for a running turn."""
+        async with (
+            self._session_lock.lock(session_id) if self._session_lock else contextlib.nullcontext()
+        ):
+            await self._session_store.append_messages(session_id, [note])
+
     async def _run_body(
         self,
         *,

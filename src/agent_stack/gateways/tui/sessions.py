@@ -196,6 +196,10 @@ class SessionsMixin(App[None]):
                 tab.mount(AgentMessage(item.text))
             elif item.kind == "compaction":
                 tab.mount(Disclosure("think", "context compacted", "summary above", body=item.text))
+            elif item.kind == "merge":
+                tab.mount(
+                    Disclosure("think", "merged a branch", "its work, as a note", body=item.text)
+                )
             elif item.kind == "tool":
                 tab.mount(
                     Disclosure(

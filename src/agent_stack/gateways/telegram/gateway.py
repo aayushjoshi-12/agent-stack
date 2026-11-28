@@ -802,6 +802,9 @@ class TelegramGateway:
             if h.kind == "compaction":
                 out.append("<i>↺ context compacted: earlier messages were summarised</i>")
                 continue
+            if h.kind == "merge":
+                out.append("<i>⑂ another branch's work was merged in as a note</i>")
+                continue
             who = "<b>You</b>" if h.kind == "user" else "<b>Agent</b>"
             text = h.text if len(h.text) <= limit else h.text[: limit - 1] + "…"
             out.append(f"{who}\n{to_html(text)}")

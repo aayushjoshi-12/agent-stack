@@ -2366,6 +2366,56 @@ with a matching file; a rule without `paths` applies always, like project instru
 
 ---
 
+## Phase 57 — Branch diff and merge ✅
+
+**Goal.** Compare two branches of one conversation (where they split, what each did after) and
+bring another branch's work into the current one, so the agent knows what was tried there.
+
+**Deliverables**
+- `Timeline.diff(ours, theirs)`: both must be in one branch tree (`Timeline.family`). A fork
+  copies its parent's transcript lines verbatim, so the shared history is the longest common
+  prefix of the two transcripts; the split time is its last line's. Each side after it: its turns
+  (the user's message, the reply that ended the turn), its file changes (change-store entries after
+  the split, netted per path, created or modified with +/-), merge notes it received. Paths both
+  sides changed are listed. `render_diff` draws it as text; `Timeline.find_branch` takes an id or
+  a unique start or end of one.
+- `Timeline.merge(ours, theirs)`: the other side's lines after the split go to the summary model
+  (`Application.summary_model`: the small model, else the main one; usage recorded as
+  `model.usage` `purpose: merge`); a plain digest of its turns when the call fails. The note
+  (`MERGE_HEADER`, says it is a record, not a request, and lists the other branch's files) is
+  appended to ours as a human-role message through `AgentRuntime.append_note`, which waits for a
+  running turn. Nothing is rewritten; files are not moved (the diff lists them; `/files` and
+  switch move the folder). A branch with no turns since the split is refused.
+- The note is not a turn (rewind, lineage and the turn list skip it) and shows as history row kind
+  `merge`: a TUI disclosure, a web details row, a Telegram recap line.
+- TUI: `/diff [branch]` (default: the parent) opens the diff in a screen, `/merge <branch>`
+  appends the note and reloads the tab. Web: `GET /sessions/{id}/diff?other=`,
+  `POST /sessions/{id}/merge`, the tree endpoint lists the other `branches`; the History panel's
+  Branches tab has a compare button per branch, a two-column diff and "Merge its work into this
+  chat". Telegram: no diff or merge command.
+
+**Acceptance**
+- `tests/integration/test_branch_diff_merge.py`: the diff's shared turn, each side's turns and
+  files, flipped sides; a sibling forked before turn 1 shares nothing; branches found by id or
+  suffix and only within the family; merge appends one line (the prefix untouched), the summary
+  prompt holds only the other side's lines, the note is not a turn, its usage is recorded, the
+  agent's next model call sees it; plain digest without a summary model; nothing to merge is
+  refused. `tests/integration/test_web_history.py`: tree branches, diff and merge endpoints, 404
+  for an unknown branch, 409 for nothing to merge.
+- Smoke on a real cheap model (`tmp/smoke_tests/P57-branch-diff-merge-smoke.py`): the real app;
+  turn 1 writes a file, fork, each side writes its own file. The diff shows one shared turn and
+  each side's file; the TUI `/diff` screen and the web compare view (next start + Playwright)
+  rendered; the merge clicked in the web UI; the model-written note names the other branch's
+  proposal; asked afterwards, the agent named the other branch's proposal and file.
+
+**Built.** `app/timeline.py` (diff, merge, `render_diff`), `app/application.py`
+(`summary_model`, the `merge` row), `app/bootstrap.py`, `core/runtime.py` (`append_note`),
+`gateways/tui/{commands,timeline,screens,sessions}.py`, `gateways/web/app.py`,
+`gateways/telegram/gateway.py`, `web/lib/api.ts`, `web/components/HistoryPanel.tsx`,
+`web/app/page.tsx`, `docs/design/event-log-and-branching.md`.
+
+---
+
 ---
 
 # Appendix A — Target file tree

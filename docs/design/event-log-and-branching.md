@@ -1,7 +1,8 @@
 # Design — Durable event log & conversation branching
 
 > **Implemented** in Milestone H (Phases 29–30), then extended by the history work (rewind with
-> file restore, switch, branch tree, `asref://` references; see `docs/STATUS.md`). Written before
+> file restore, switch, branch tree, `asref://` references; see `docs/STATUS.md`) and by branch
+> diff and merge (P57, section 8). Written before
 > the build; where the build differs, `docs/STATUS.md` "P29/P30 gaps" says how. This is what turns
 > the event bus + conversation store into a **timeline you can rewind and fork**.
 
@@ -121,3 +122,29 @@ Events are kept for exactly as long as their conversation: deleting a chat remov
 chat keeps its whole timeline, because fork points, rewind, history and cost totals read it.
 There is no dead-branch GC: every branch is a session the picker lists. See
 `conversation-storage.md` section 9 for the full deletion rules.
+
+## 8. Comparing and merging branches (P57)
+
+**Diff.** Two conversations of one branch tree are compared by their transcripts. A fork copies
+its parent's lines verbatim (same time, kind, run and text), so what two branches share is the
+longest common prefix of their lines, whatever the path between them: parent and child, siblings,
+or forks of forks. The split time is that prefix's last line. Each side's own part is its lines
+after the prefix (turns: the user's message and the reply that ended it) and its recorded file
+changes after the split time, netted per path. `Timeline.diff` returns both; the TUI's `/diff`
+and the web History panel's Branches tab show them.
+
+**Merge** is deliberately not a three-way merge of messages. Interleaving two histories would
+give the model a conversation that never happened. Instead `Timeline.merge` asks the summary
+model (the small one, else the main one) for a short account of the other side's part and appends
+it to this conversation as one note (`MERGE_HEADER`). The note says it is a record, not a request,
+and lists the files the other branch changed. It is a human-role message, as monitor notes are,
+because a system message in the middle of the history is not portable across providers. It goes
+through `AgentRuntime.append_note`, which holds the session lock, so it never lands inside a run.
+The transcript stays append-only.
+
+Files are not merged: all branches share one working folder, and moving it between branches is
+already `switch_files` (`/files`). The diff lists each side's files and the paths both changed,
+which are the ones a switch would conflict on.
+
+The note is not a turn: rewind, lineage and the turn list skip it. It shows as its own history
+row (`merge`), and a later diff counts it as part of the side that received it.

@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type Conn, type RewindResult, type TurnInfo } from "@/lib/api";
+import {
+  api,
+  type BranchDiff,
+  type BranchSide,
+  type BranchTree,
+  type Conn,
+  type RewindResult,
+  type TurnInfo,
+} from "@/lib/api";
 import { Mermaid } from "./Mermaid";
 
 export type HistoryTab = "rewind" | "branches" | "share";
@@ -23,6 +31,7 @@ export function HistoryPanel({
   onClose,
   onRewound,
   onOpened,
+  onMerged,
   onError,
 }: {
   conn: Conn;
@@ -31,12 +40,14 @@ export function HistoryPanel({
   onClose: () => void;
   onRewound: (result: RewindResult) => void;
   onOpened: (id: string) => void;
+  onMerged: (other: string) => void;
   onError: (e: unknown) => void;
 }) {
   const [tab, setTab] = useState<HistoryTab>(initialTab);
   const [turns, setTurns] = useState<TurnInfo[] | null>(null);
   const [picked, setPicked] = useState<TurnInfo | null>(null);
-  const [tree, setTree] = useState<{ text: string; mermaid: string } | null>(null);
+  const [tree, setTree] = useState<BranchTree | null>(null);
+  const [diff, setDiff] = useState<BranchDiff | null>(null);
   const [reference, setReference] = useState("");
   const [incoming, setIncoming] = useState("");
   const [preview, setPreview] = useState("");
@@ -193,6 +204,45 @@ export function HistoryPanel({
               <>
                 <Mermaid chart={tree.mermaid} />
                 <pre className="code overflow-x-auto border-2 border-line bg-sunk p-2 text-sm">{tree.text}</pre>
+                {tree.branches.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="font-bold">Compare with another branch</p>
+                    <div className="flex flex-wrap gap-2">
+                      {tree.branches.map((b) => (
+                        <button
+                          type="button"
+                          key={b.id}
+                          className={`btn ${diff?.theirs.session_id === b.id ? "btn-yellow" : ""}`}
+                          disabled={busy}
+                          onClick={() => void run(async () => setDiff(await api.diff(conn, sessionId, b.id)))}
+                        >
+                          {b.title} <span className="code text-soft">…{b.id.slice(-6)}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {diff && (
+                      <>
+                        <BranchCompare diff={diff} />
+                        <button
+                          type="button"
+                          className="btn btn-blue"
+                          disabled={busy || diff.theirs.turns.length === 0}
+                          onClick={() =>
+                            void run(async () => {
+                              await api.merge(conn, sessionId, diff.theirs.session_id);
+                              onMerged(diff.theirs.session_id);
+                            })
+                          }
+                        >
+                          Merge its work into this chat
+                        </button>
+                        <p className="code text-sm text-soft">
+                          Adds a summary of that branch's turns as a note the agent reads. Files are not moved.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -279,6 +329,55 @@ export function HistoryPanel({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function BranchCompare({ diff }: { diff: BranchDiff }) {
+  const both = new Set(diff.both_changed);
+  const last = diff.last_shared.trim().split("\n")[0];
+  return (
+    <div className="space-y-2">
+      <p className="code text-sm text-soft">
+        Shared: {diff.shared_turns} turn{diff.shared_turns === 1 ? "" : "s"}
+        {last && <> · the last “{last.length > 60 ? `${last.slice(0, 59)}…` : last}”</>}
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Side label="This branch" side={diff.ours} both={both} />
+        <Side label="Other branch" side={diff.theirs} both={both} />
+      </div>
+    </div>
+  );
+}
+
+function Side({ label, side, both }: { label: string; side: BranchSide; both: Set<string> }) {
+  return (
+    <div className="min-w-0 border-2 border-line bg-sunk p-2 text-sm">
+      <p className="font-bold">{label}</p>
+      <p className="code mb-2 truncate text-soft">{side.title}</p>
+      {side.turns.length === 0 && <p className="code text-soft">No turns since the split.</p>}
+      <ol className="space-y-1">
+        {side.turns.map((t, i) => (
+          <li key={i}>
+            <p className="truncate">you: {t.user_text.trim().split("\n")[0]}</p>
+            {t.reply && <p className="truncate text-soft">agent: {t.reply.trim().split("\n")[0]}</p>}
+          </li>
+        ))}
+      </ol>
+      {side.files.length > 0 && (
+        <ul className="code mt-2 space-y-0.5">
+          {side.files.map((f) => (
+            <li key={f.path} className="truncate">
+              {f.path}{" "}
+              <span className="text-soft">
+                +{f.added} -{f.removed}
+              </span>
+              {both.has(f.path) && <span className="text-soft"> (changed on both)</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {side.merges > 0 && <p className="code mt-2 text-soft">{side.merges} merge note(s)</p>}
     </div>
   );
 }

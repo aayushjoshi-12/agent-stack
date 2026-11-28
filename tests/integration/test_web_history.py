@@ -180,3 +180,26 @@ async def test_history_rows_carry_the_run_that_wrote_them(tmp_path: Path) -> Non
     runs = [r["run_id"] for r in rows]
     assert all(runs) and len(set(runs)) == 2  # two turns, two runs: the web hides a live one
     assert [r["kind"] for r in rows if r["run_id"] == runs[0]] == ["user", "tool", "assistant"]
+
+
+async def test_diff_and_merge_endpoints(tmp_path: Path) -> None:
+    client, w = await _setup(tmp_path)
+    fork = await w.app.timeline.fork("s1", "1")  # after "make a"; s1 went on to "change a"
+    async with client:
+        tree = (await client.get("/sessions/s1/tree", headers=HEADERS)).json()
+        assert [b["id"] for b in tree["branches"]] == [fork]
+
+        diff = (await client.get(f"/sessions/{fork}/diff?other=s1", headers=HEADERS)).json()
+        assert diff["shared_turns"] == 1 and diff["ours"]["turns"] == []
+        assert diff["theirs"]["turns"] == [{"user_text": "change a", "reply": "changed a"}]
+        assert diff["theirs"]["files"][0]["path"] == "a.txt" and "Shared: 1 turn" in diff["text"]
+        missing = await client.get("/sessions/s1/diff?other=nope", headers=HEADERS)
+        assert missing.status_code == 404
+
+        merged = await client.post(f"/sessions/{fork}/merge", json={"other": "s1"}, headers=HEADERS)
+        assert merged.status_code == 200 and "change a" in merged.json()["note"]
+        history = (await client.get(f"/sessions/{fork}", headers=HEADERS)).json()["history"]
+        assert history[-1]["kind"] == "merge"
+        # the fork's only new line is the note, which is not work to bring back
+        back = await client.post("/sessions/s1/merge", json={"other": fork}, headers=HEADERS)
+        assert back.status_code == 409

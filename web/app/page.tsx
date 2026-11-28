@@ -857,6 +857,11 @@ export default function Page() {
                   <summary>↺ context compacted: earlier messages were summarised</summary>
                   <p className="whitespace-pre-wrap">{row.text}</p>
                 </details>
+              ) : row.kind === "merge" ? (
+                <details key={`h${i}`} className="code text-soft">
+                  <summary>⑂ merged another branch's work as a note</summary>
+                  <p className="whitespace-pre-wrap">{row.text}</p>
+                </details>
               ) : row.kind === "assistant" ? (
                 <div key={`h${i}`} className="space-y-2">
                   <AssistantBubble text={row.text} />
@@ -1038,6 +1043,11 @@ export default function Page() {
             void refreshSessions()
               .then(() => openSession(id))
               .catch(fail);
+          }}
+          onMerged={(other) => {
+            setHistoryTab(null);
+            setNotice(`Merged the work of ${other} as a note. Its files were not moved.`);
+            void openSession(activeId).catch(fail);
           }}
           onError={fail}
         />

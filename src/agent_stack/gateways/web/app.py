@@ -25,7 +25,7 @@ import math
 import secrets
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
@@ -33,7 +33,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from agent_stack.app.application import Application, parse_ref
+from agent_stack.app.application import Application, parse_ref, render_diff
 from agent_stack.core.errors import (
     ApprovalError,
     BudgetExceededError,
@@ -168,6 +168,10 @@ class CompactBody(BaseModel):
 
 class PointBody(BaseModel):
     point: str | None = Field(default=None, max_length=100)  # a turn number or event id
+
+
+class MergeBody(BaseModel):
+    other: str = Field(min_length=1, max_length=200)  # the branch whose work comes in
 
 
 def _moves_json(files: Any) -> dict[str, Any]:
@@ -555,14 +559,45 @@ def create_app(
         }
 
     @api.get("/sessions/{session_id}/tree", dependencies=auth)
-    async def tree(session_id: str) -> dict[str, str]:
+    async def tree(session_id: str) -> dict[str, Any]:
         await owned_session(session_id)
+        timeline = application.timeline
         try:
             return {
-                "text": await application.timeline.tree_text(session_id),
-                "mermaid": await application.timeline.tree_mermaid(session_id),
+                "text": await timeline.tree_text(session_id),
+                "mermaid": await timeline.tree_mermaid(session_id),
+                "branches": [
+                    {"id": s.id, "title": s.title or "Untitled"}
+                    for s in await timeline.family(session_id)
+                    if s.id != session_id
+                ],
             }
         except (PersistenceError, RuntimeError) as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+
+    @api.get("/sessions/{session_id}/diff", dependencies=auth)
+    async def branch_diff(session_id: str, other: str) -> dict[str, Any]:
+        """What this conversation and another branch of it did since they split (P57)."""
+        await owned_session(session_id)
+        await owned_session(other)
+        try:
+            diff = await application.timeline.diff(session_id, other)
+        except PersistenceError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        out = asdict(diff)
+        out["split_at"] = diff.split_at.isoformat() if diff.split_at else None
+        out["both_changed"] = diff.both_changed
+        out["text"] = render_diff(diff)
+        return out
+
+    @api.post("/sessions/{session_id}/merge", dependencies=spend)
+    async def merge_branch(session_id: str, body: MergeBody) -> dict[str, str]:
+        """Bring another branch's work in as a note (a summary; files are not moved)."""
+        await owned_session(session_id)
+        await owned_session(body.other)
+        try:
+            return {"note": await application.timeline.merge(session_id, body.other)}
+        except PersistenceError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
 
     @api.get("/sessions/{session_id}/files/status", dependencies=auth)

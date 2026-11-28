@@ -55,6 +55,8 @@ class CommandsMixin(App[None]):
         async def action_rewind(self) -> None: ...
         async def action_show_branches(self) -> None: ...
         async def action_make_reference(self) -> None: ...
+        async def _diff_branch(self, wanted: str) -> None: ...
+        async def _merge_branch(self, wanted: str) -> None: ...
         async def action_restore_files(self) -> None: ...
         def action_help(self) -> None: ...
 
@@ -65,6 +67,8 @@ class CommandsMixin(App[None]):
             "sessions": ("open an earlier conversation", self.action_switch_session),
             "rewind": ("go back to an earlier message", self.action_rewind),
             "branches": ("draw this conversation's branches", self.action_show_branches),
+            "diff": ("compare with another branch: /diff [branch] (default: the parent)", None),
+            "merge": ("bring another branch's work in as a note: /merge <branch>", None),
             "ref": ("copy a reference to this point (or /ref <reference> to open one)", None),
             "files": ("put this conversation's files in the folder", self.action_restore_files),
             "mode": ("approval mode: /mode auto or /mode ask", None),
@@ -143,6 +147,12 @@ class CommandsMixin(App[None]):
                 await self._open_reference(argument)
             else:
                 await self.action_make_reference()
+            return True
+        if name == "diff":
+            await self._diff_branch(argument)
+            return True
+        if name == "merge":
+            self._spawn(self._merge_branch(argument))  # the summary takes a model call
             return True
         if name == "mode":
             await self.action_toggle_approval_mode(argument or None)

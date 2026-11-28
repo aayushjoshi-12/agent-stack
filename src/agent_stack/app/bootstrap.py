@@ -391,6 +391,7 @@ def build_application(config: AppConfig | None = None) -> Application:
         event_log=event_log,
         change_store=change_store,
         title_model=title_model,
+        summary_model=small or _title_model(resolved.model),
         monitors=monitors,
         approval_mode=approval_mode,
         skills=skills,

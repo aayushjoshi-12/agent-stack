@@ -3,7 +3,7 @@ import type { ApiEvent } from "./events.ts";
 export type Conn = { base: string; token: string };
 export type SessionSummary = { id: string; title: string; updated_at?: string | null; branch_of?: string | null };
 export type HistoryRow = {
-  kind: "user" | "assistant" | "tool" | "compaction";
+  kind: "user" | "assistant" | "tool" | "compaction" | "merge";
   text: string;
   args: Record<string, unknown> | null;
   result: string | null;
@@ -39,6 +39,25 @@ export type UsageInfo = {
   by_model: Record<string, number>;
   models_summary: string;
   summary: string;
+};
+
+export type BranchTree = { text: string; mermaid: string; branches: { id: string; title: string }[] };
+export type BranchSide = {
+  session_id: string;
+  title: string;
+  turns: { user_text: string; reply: string }[];
+  files: { path: string; status: string; added: number; removed: number }[];
+  merges: number;
+};
+/** Two branches of one conversation: what they share and what each did after they split. */
+export type BranchDiff = {
+  ours: BranchSide;
+  theirs: BranchSide;
+  shared_turns: number;
+  last_shared: string;
+  split_at: string | null;
+  both_changed: string[];
+  text: string;
 };
 
 export type SlashCommand = { name: string; description: string; kind: "skill" | "builtin" };
@@ -164,7 +183,11 @@ export const api = {
     id: string,
     body: { owner_session_id: string; started_event_id: string; conversation: boolean; code: boolean },
   ) => call<RewindResult>(c, `/sessions/${encodeURIComponent(id)}/rewind`, json(body)),
-  tree: (c: Conn, id: string) => call<{ text: string; mermaid: string }>(c, `/sessions/${encodeURIComponent(id)}/tree`),
+  tree: (c: Conn, id: string) => call<BranchTree>(c, `/sessions/${encodeURIComponent(id)}/tree`),
+  diff: (c: Conn, id: string, other: string) =>
+    call<BranchDiff>(c, `/sessions/${encodeURIComponent(id)}/diff?other=${encodeURIComponent(other)}`),
+  merge: (c: Conn, id: string, other: string) =>
+    call<{ note: string }>(c, `/sessions/${encodeURIComponent(id)}/merge`, json({ other })),
   filesStatus: (c: Conn, id: string) =>
     call<{ differs: boolean }>(c, `/sessions/${encodeURIComponent(id)}/files/status`),
   filesRestore: (c: Conn, id: string) =>

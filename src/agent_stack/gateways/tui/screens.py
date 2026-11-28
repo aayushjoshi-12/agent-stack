@@ -309,19 +309,22 @@ class MemoriesScreen(ModalScreen[None]):
 
 
 class BranchesScreen(ModalScreen[None]):
-    """The branch tree of the open conversation as text; Esc closes."""
+    """The branch tree (or a diff of two branches) of the open conversation as text; Esc closes."""
 
     BINDINGS: ClassVar[list[Any]] = [Binding("escape,q", "close", "close")]
 
-    def __init__(self, text: str) -> None:
+    def __init__(
+        self,
+        text: str,
+        title: str = "[bold $primary]Branches[/]  [$foreground-muted]* is this one[/]",
+    ) -> None:
         super().__init__()
         self._text = text
+        self._title = title
 
     def compose(self):  # type: ignore[no-untyped-def]
         with Vertical(id="picker-card", classes="wide"):
-            yield Static(
-                "[bold $primary]Branches[/]  [$foreground-muted]* is this one[/]", id="picker-title"
-            )
+            yield Static(self._title, id="picker-title")
             with VerticalScroll(id="changes-scroll"):
                 yield Static(escape(self._text))
             yield Static("[$foreground-muted]esc close[/]", id="picker-foot")

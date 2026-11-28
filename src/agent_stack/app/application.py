@@ -36,11 +36,12 @@ from agent_stack.app.chats import ChatLibrary
 from agent_stack.app.config import AppConfig
 from agent_stack.app.export import export_filename, free_path, render, scrub
 from agent_stack.app.export import parse_export_args as parse_export_args  # for gateways
+from agent_stack.app.timeline import MERGE_HEADER, Timeline, merge_note_text
 from agent_stack.app.timeline import LineTurn as LineTurn  # re-exported for gateways
 from agent_stack.app.timeline import RewindOutcome as RewindOutcome
 from agent_stack.app.timeline import SwitchResult as SwitchResult
-from agent_stack.app.timeline import Timeline
 from agent_stack.app.timeline import parse_ref as parse_ref
+from agent_stack.app.timeline import render_diff as render_diff
 from agent_stack.core.agent import Agent
 from agent_stack.core.approval import APPROVAL_MODES, ApprovalBroker, ApprovalMode
 from agent_stack.core.changes import ChangeStore
@@ -93,6 +94,8 @@ class Application:
     change_store: ChangeStore | None = None
     #: The small model that names a conversation after its first message (``None``: no titling).
     title_model: BaseChatModel | None = None
+    #: Summarises another branch's work for a merge (P57): the small model, else the main one.
+    summary_model: BaseChatModel | None = None
     #: Background pollers; their notes go in right after the session's next message.
     monitors: MonitorService | None = None
     #: Who answers a gated tool call first: you (``ask``) or the auto-mode classifier (``auto``).
@@ -787,6 +790,8 @@ def _history_items(
 ) -> list[HistoryItem]:
     """Map one stored message to display rows; a tool row carries its call's result."""
     results = results or {}
+    if isinstance(message, HumanMessage) and _text_of(message).startswith(MERGE_HEADER):
+        return [HistoryItem("merge", merge_note_text(_text_of(message)))]  # another branch's work
     if isinstance(message, HumanMessage):
         text = _SKILL_BLOCK_RE.sub("", _text_of(message))  # a skill's body is not chat
         images = _image_names(message.content)
