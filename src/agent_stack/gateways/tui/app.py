@@ -158,6 +158,7 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         self.set_interval(0.1, self._tick)
         self._refresh_all()
         self._spawn(self._load_branch())
+        self._spawn(self.application.start_mcp())  # in the background: prompts become commands
         if self._resume and self.tab.session_id is not None:  # a conversation to continue
             self._spawn(self._resume_session(self.tab.session_id))
 

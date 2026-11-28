@@ -2366,6 +2366,59 @@ with a matching file; a rule without `paths` applies always, like project instru
 
 ---
 
+## Phase 56 — MCP resources and prompts ✅
+
+**Goal.** What MCP servers offer besides tools, the way Claude Code uses it: the model reads
+their resources, the user invokes their prompts as slash commands.
+
+**Deliverables**
+- `tools/mcp.py`: when a server advertises `resources`, the main agent gets
+  `list_mcp_resources(server?)` (every server or one; one line per resource, `server  uri  name
+  (mime - description)`; pages followed) and `read_mcp_resource(server, uri)` (text as text, image
+  blobs as image blocks, other blobs named). Both go through the P52 request path (a lost server
+  is restarted on the next call). Large results are artifacts through the executor as for any
+  tool. `gated(tool, args)`: reading from an untrusted server needs approval like its tools;
+  listing never does. `is_mcp_tool` names what the servers add (swapped as one set).
+- Prompts: a server's prompts are `McpPrompt`s named `mcp__<server>__<prompt>`;
+  `get_prompt(command, words)` fills the declared arguments in order from the words (the last
+  takes the rest; hyphens match underscores), refuses a missing required one with the usage
+  (`/mcp__s__p <city> [state]`), calls prompts/get and renders the messages (non-user ones
+  labelled `[assistant]`).
+- `notifications/prompts/list_changed` wakes the holder like the tools one (it re-lists both).
+  Resources are listed live on every call, so their list_changed needs nothing.
+- `Application.slash_commands()` adds the prompts (kind `mcp`); `send_message` expands
+  `/mcp__s__p args` before skills: the typed text, then the prompt in an `<mcp-prompt>` block that
+  history, export and the web's rewind hide like a skill body. A bad invocation raises
+  `ValueError`: the TUI removes the bubble and notifies, the web answers 400, Telegram says so.
+- Gateways: the TUI starts the MCP servers in the background at mount, so prompts complete
+  (`·mcp`); the web's `GET /commands` starts them first (the composer shows the kind). Telegram
+  takes a typed `/mcp__s__p` through `send_message`; its menu is set before the servers start, so
+  prompts are not in it (ticketed).
+- `/mcp` status line: `16 tools, 4 prompts, resources`.
+
+**Acceptance**
+- `tests/integration/test_mcp.py` (the real stdio test server gains a text and an image
+  resource, a prompt with a required and an optional argument, and a tool that adds a hyphenated
+  prompt and notifies): list and read through the tools; read gated for an untrusted server, not
+  for a trusted one, list never; a prompt invoked through `send_message` reaches the model with
+  its text while history shows only the typed command; missing argument and unknown prompt
+  refused; prompts/list_changed adds the command; the status line.
+- Smoke (`tmp/smoke_tests/P56-mcp-resources-prompts.py`) with `npx -y
+  @modelcontextprotocol/server-everything` and a real cheap model: untrusted, in ask mode, the
+  model listed the resources, the read asked for approval (the list did not), and it quoted the
+  document's first heading. In the real TUI (pilot over the real bootstrap and model):
+  `/mcp__ever` listed the server's four prompts; the prompt without its required argument was
+  refused with the usage; `/mcp__everything__args-prompt Boston MA` showed as typed and the model
+  got "What's weather in Boston, MA?". Screenshots looked at.
+
+**Built.** `tools/mcp.py` (`McpPrompt`, `_request`, `list_resources`, `read_resource`,
+`get_prompt`, `is_mcp_tool`), `app/application.py` (`_expand_mcp_prompt`, `slash_commands`),
+`app/bootstrap.py`, `app/export.py`, `gateways/tui/{app,commands}.py`, `gateways/web/app.py`,
+`web/lib/{api,rewind}.ts`, `web/components/Composer.tsx`, ADR 018 consequences. Tests:
+`test_mcp.py`, `tests/unit/gateway_fakes.py`. Smoke: `tmp/smoke_tests/P56-mcp-resources-prompts.py`.
+
+---
+
 ## Phase 57 — Branch diff and merge ✅
 
 **Goal.** Compare two branches of one conversation (where they split, what each did after) and

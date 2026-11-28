@@ -28,6 +28,7 @@ from tests.fakes import FakeChatModel, ai, call
 pytestmark = pytest.mark.integration
 
 SERVER = """\
+import base64
 import os
 import sys
 
@@ -62,6 +63,36 @@ async def grow(ctx: Context) -> str:
     server.add_tool(mul)
     await ctx.session.send_tool_list_changed()
     return "grown"
+
+
+@server.resource("note://readme", name="readme", description="The readme", mime_type="text/plain")
+def readme() -> str:
+    return "the readme says hello"
+
+
+@server.resource("note://logo", name="logo", mime_type="image/png")
+def logo() -> bytes:
+    return base64.b64decode(  # a 1x1 PNG
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+
+
+@server.prompt(description="Review a file with a focus.")
+def review(path: str, focus: str = "bugs") -> str:
+    return f"Review {path} for {focus}."
+
+
+@server.tool()
+async def teach(ctx: Context) -> str:
+    \"\"\"Add a greet-user prompt and tell the client.\"\"\"
+
+    def greet() -> str:
+        \"\"\"Say hello.\"\"\"
+        return "Say hello to the user."
+
+    server.prompt(name="greet-user")(greet)
+    await ctx.session.send_prompt_list_changed()
+    return "taught"
 
 
 server.run()
@@ -121,7 +152,7 @@ async def test_a_server_tool_is_called_with_arguments_and_its_result_reaches_the
         assert [m.content for m in results] == ["sum=42"]
 
         status = {s.name: s for s in await app.mcp_servers()}
-        assert status["test"].state == "ready" and status["test"].tools == 3
+        assert status["test"].state == "ready" and status["test"].tools == 4
         assert status["broken"].state == "failed" and status["broken"].error
         assert "broken" in status["broken"].line() and "failed" in status["broken"].line()
     finally:
@@ -306,8 +337,8 @@ async def test_tools_list_changed_adds_the_new_tool_to_the_agent(tmp_path: Path)
             await asyncio.sleep(0.1)
         assert await _tool(app, "mcp__test__mul").ainvoke({"a": 6, "b": 7}) == "product=42"
         names = [t.name for t in app.agent.tools if t.name.startswith("mcp__")]
-        assert len(names) == len(set(names)) == 4  # swapped, not appended
-        assert app.mcp is not None and app.mcp.status()[0].tools == 4
+        assert len(names) == len(set(names)) == 5  # swapped, not appended
+        assert app.mcp is not None and app.mcp.status()[0].tools == 5
     finally:
         await app.drain_background()
 
@@ -323,5 +354,98 @@ async def test_start_timeout_is_configurable_per_server(tmp_path: Path) -> None:
         status = {s.name: s for s in await app.mcp_servers()}
         assert status["test"].state == "failed"
         assert "did not start within 0.01s" in (status["test"].error or "")
+    finally:
+        await app.drain_background()
+
+
+# P56: resources and prompts.
+
+
+async def test_resources_are_listed_and_read_through_the_resource_tools(tmp_path: Path) -> None:
+    app = _app(tmp_path, {"test": _server(tmp_path, trusted=True)})
+    try:
+        await app.start_mcp()
+        listed = await _tool(app, "list_mcp_resources").ainvoke({})
+        assert "test  note://readme  readme  (text/plain - The readme)" in listed
+        assert "note://logo" in listed
+        assert listed == await _tool(app, "list_mcp_resources").ainvoke({"server": "test"})
+        read = _tool(app, "read_mcp_resource")
+        assert await read.ainvoke({"server": "test", "uri": "note://readme"}) == (
+            "the readme says hello"
+        )
+        image = await read.ainvoke({"server": "test", "uri": "note://logo"})
+        assert image[0]["type"] == "image_url" and image[-1]["text"] == "[image note://logo]"
+        with pytest.raises(ValueError, match="no MCP server 'nope' with resources"):
+            await read.ainvoke({"server": "nope", "uri": "note://readme"})
+        line = (await app.mcp_servers())[0].line()
+        assert line == "test (stdio) ready 4 tools, 1 prompt, resources"
+        names = [t.name for t in app.agent.tools if t.name.endswith("mcp_resources")]
+        assert names == ["list_mcp_resources"]  # once, though both servers share the tools
+    finally:
+        await app.drain_background()
+
+
+async def test_reading_a_resource_of_an_untrusted_server_needs_approval(tmp_path: Path) -> None:
+    app = _app(tmp_path, {"test": _server(tmp_path), "safe": _server(tmp_path, trusted=True)})
+    try:
+        await app.start_mcp()
+        policy = app.agent.tool_policy
+        assert policy.needs_approval("read_mcp_resource", {"server": "test", "uri": "note://x"})
+        assert not policy.needs_approval("read_mcp_resource", {"server": "safe", "uri": "x"})
+        assert not policy.needs_approval("list_mcp_resources", {})
+        assert rule_verdict("read_mcp_resource", {"server": "test"}, tmp_path) is None
+    finally:
+        await app.drain_background()
+
+
+async def test_a_prompt_is_a_slash_command_whose_messages_are_the_users_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent_stack.core import factory as factory_module
+
+    model = FakeChatModel([ai("reviewed")])
+    monkeypatch.setattr(factory_module, "build_model", lambda name, **kw: model)
+    app = _app(tmp_path, {"test": _server(tmp_path)})
+    try:
+        await app.start_mcp()
+        commands = {c.name: c for c in app.slash_commands()}
+        assert commands["mcp__test__review"].kind == "mcp"
+        assert commands["mcp__test__review"].description == "Review a file with a focus."
+        typed = "/mcp__test__review src/app.py error handling"
+        session = await app.new_session("u")
+        handle = await app.send_message(MessageEnvelope(principal="u", session=session, text=typed))
+        assert (await handle.result()).content == "reviewed"
+        sent = model.calls[-1][-1].content
+        assert sent.startswith(typed) and "Review src/app.py for error handling." in sent
+        first = (await app.session_history(session))[0]
+        assert (first.kind, first.text) == ("user", typed)
+
+        with pytest.raises(ValueError, match="needs path: /mcp__test__review <path> \\[focus\\]"):
+            await app.send_message(
+                MessageEnvelope(principal="u", session=session, text="/mcp__test__review")
+            )
+        with pytest.raises(ValueError, match="no MCP prompt"):
+            await app.send_message(
+                MessageEnvelope(principal="u", session=session, text="/mcp__test__nope")
+            )
+    finally:
+        await app.drain_background()
+
+
+async def test_prompts_list_changed_adds_the_new_command(tmp_path: Path) -> None:
+    app = _app(tmp_path, {"test": _server(tmp_path, trusted=True)})
+    try:
+        await app.start_mcp()
+        assert "mcp__test__greet-user" not in {c.name for c in app.slash_commands()}
+        assert await _tool(app, "mcp__test__teach").ainvoke({}) == "taught"
+        for _ in range(50):
+            if "mcp__test__greet-user" in {c.name for c in app.slash_commands()}:
+                break
+            await asyncio.sleep(0.1)
+        assert app.mcp is not None
+        assert await app.mcp.get_prompt("mcp__test__greet-user") == "Say hello to the user."
+        assert await app.mcp.get_prompt("mcp__test__greet_user") == "Say hello to the user."
+        with pytest.raises(ValueError, match="takes no arguments"):
+            await app.mcp.get_prompt("mcp__test__greet-user", "extra")
     finally:
         await app.drain_background()

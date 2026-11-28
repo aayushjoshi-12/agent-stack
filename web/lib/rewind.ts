@@ -1,7 +1,7 @@
 import type { HistoryRow, TurnInfo } from "./api.ts";
 
 // A skill's body is not chat: the server strips it from history rows (application.py), so here too.
-const SKILL_BLOCK = /\n*<skill-invocation [\s\S]*?<\/skill-invocation>/g;
+const SKILL_BLOCK = /\n*<(skill-invocation|mcp-prompt) [\s\S]*?<\/\1>/g;
 const norm = (s: string) => s.replace(SKILL_BLOCK, "").replace(/\s+/g, " ").trim();
 
 /**

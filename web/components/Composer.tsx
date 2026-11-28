@@ -167,7 +167,7 @@ export function Composer({
               >
                 <span className="code font-bold">/{c.name}</span>
                 <span className={`min-w-0 flex-1 truncate ${i === picked ? "" : "text-soft"}`}>{c.description}</span>
-                {c.kind === "skill" && <span className={`code ${i === picked ? "" : "text-soft"}`}>skill</span>}
+                {c.kind !== "builtin" && <span className={`code ${i === picked ? "" : "text-soft"}`}>{c.kind}</span>}
               </button>
             </li>
           ))}

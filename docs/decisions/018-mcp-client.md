@@ -39,4 +39,8 @@ configure them for other agents, without slowing startup or weakening the approv
   times. `notifications/tools/list_changed` re-lists its tools and the main agent gets the new
   set for its next run. Every gateway calls `drain_background()` on shutdown, so servers are
   closed in the loop that started them.
-- No resources/prompts yet: add when needed.
+- P56: resources are two tools of the model (`list_mcp_resources`, `read_mcp_resource`; a
+  read from an untrusted server is gated like its tools); prompts are the user's slash
+  commands `/mcp__<server>__<prompt> args`, expanded in `Application.send_message` (so every
+  gateway gets them) into the typed text plus a hidden `<mcp-prompt>` block. Resource
+  templates, subscriptions and argument completion are not built.

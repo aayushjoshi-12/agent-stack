@@ -21,7 +21,7 @@ __all__ = ["FORMATS", "export_filename", "free_path", "parse_export_args", "rend
 FORMATS = ("md", "json")
 _RESULT_CHARS = 4000  # a tool result longer than this is cut in the Markdown (JSON keeps all)
 _SECRET_KEYS = ("key", "token", "secret", "password")
-_SKILL_BLOCK_RE = re.compile(r"\n*<skill-invocation .*?</skill-invocation>", re.DOTALL)
+_SKILL_BLOCK_RE = re.compile(r"\n*<(skill-invocation|mcp-prompt) .*?</\1>", re.DOTALL)
 
 
 def scrub(value: Any, known: Sequence[str]) -> Any:

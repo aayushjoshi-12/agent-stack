@@ -72,7 +72,7 @@ from agent_stack.persistence.gc import StorageCollector
 from agent_stack.persistence.search import ChatSearchIndex
 from agent_stack.persistence.serializers import message_to_record, record_text, record_to_json
 from agent_stack.skills import SkillRegistry
-from agent_stack.tools.mcp import McpManager, McpServerStatus
+from agent_stack.tools.mcp import McpManager, McpServerStatus, is_mcp_tool
 
 
 @dataclass
@@ -131,7 +131,8 @@ class Application:
             await self.start_mcp()
         text = envelope.text
         if parent_run_id is None:
-            text = self.expand_slash(text) or text  # "/skill args" carries the skill with it
+            # "/mcp__server__prompt args" carries the prompt, "/skill args" the skill
+            text = await self._expand_mcp_prompt(text) or self.expand_slash(text) or text
         notes = None
         if parent_run_id is None and self.monitors is not None:
             notes = self.monitors.drain(envelope.session)
@@ -217,13 +218,26 @@ class Application:
         await self.memory_suggester.reject(f"user:{principal}", suggestion_id)
 
     def slash_commands(self) -> list[SlashCommand]:
-        """The skills a user can invoke with ``/name`` (a gateway adds its own built-ins)."""
-        if self.skills is None:
-            return []
-        return [
+        """The skills and MCP prompts a user can invoke with ``/name`` (a gateway adds its own
+        built-ins). Prompts are known once the MCP servers have started."""
+        skills = [
             SlashCommand(m.name, " ".join(m.description.split())[:110], "skill")
-            for m in self.skills.metadata()
+            for m in (self.skills.metadata() if self.skills is not None else [])
         ]
+        prompts = self.mcp.prompts() if self.mcp is not None else []
+        return skills + [SlashCommand(p.command, p.description, "mcp") for p in prompts]
+
+    async def _expand_mcp_prompt(self, text: str) -> str | None:
+        """``/mcp__server__prompt args`` as the prompt's messages (prompts/get), or ``None``.
+
+        The typed command comes first (what the chat shows); the prompt follows in a block that
+        history views hide. ``ValueError`` when the prompt needs arguments it did not get.
+        """
+        match = _SLASH_RE.match(text.strip())
+        if match is None or self.mcp is None or not match.group(1).lower().startswith("mcp__"):
+            return None
+        body = await self.mcp.get_prompt(match.group(1), match.group(2) or "")
+        return f'{text.strip()}\n\n<mcp-prompt name="{match.group(1)}">\n{body}\n</mcp-prompt>'
 
     def expand_slash(self, text: str) -> str | None:
         """``/skill args`` as a request that carries the skill's instructions, or ``None``.
@@ -307,7 +321,7 @@ class Application:
 
     def _use_mcp_tools(self, tools: list[BaseTool]) -> None:
         """Give the main agent the MCP tools as they are now (runs going keep theirs)."""
-        kept = [t for t in self.agent.tools if not t.name.startswith("mcp__")]
+        kept = [t for t in self.agent.tools if not is_mcp_tool(t.name)]
         if len(kept) == len(self.agent.tools) and not tools:
             return
         agent = replace(self.agent, tools=(*kept, *tools))
@@ -782,7 +796,7 @@ def _tool_text(message: ToolMessage) -> str:
 
 
 _SLASH_RE = re.compile(r"^/([A-Za-z][\w-]*)(?:\s+(.*))?$", re.DOTALL)
-_SKILL_BLOCK_RE = re.compile(r"\n*<skill-invocation .*?</skill-invocation>", re.DOTALL)
+_SKILL_BLOCK_RE = re.compile(r"\n*<(skill-invocation|mcp-prompt) .*?</\1>", re.DOTALL)
 
 
 def _history_items(

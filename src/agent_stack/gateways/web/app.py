@@ -433,7 +433,9 @@ def create_app(
     # ── slash commands and approval mode ─────────────────────────────────────
     @api.get("/commands", dependencies=auth)
     async def commands() -> list[dict[str, str]]:
-        """The skills a user can invoke by typing ``/name`` (the page adds its own built-ins)."""
+        """The skills and MCP prompts a user can invoke by typing ``/name`` (the page adds its
+        own built-ins); prompts need the MCP servers, so they start first."""
+        await application.start_mcp()
         return [
             {"name": c.name, "description": c.description, "kind": c.kind}
             for c in application.slash_commands()
@@ -667,6 +669,8 @@ def create_app(
             )
         except BudgetExceededError as exc:
             raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, str(exc)) from None
+        except ValueError as exc:  # an MCP prompt without the arguments it needs
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
         return {"run_id": handle.run_id}
 
     @api.get("/sessions/{session_id}/images/{name}", dependencies=auth)

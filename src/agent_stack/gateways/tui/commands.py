@@ -1,7 +1,7 @@
 """The prompt: what Enter does with the text, ``/`` commands and their completion list.
 
 Plain text starts a run, or, while this tab's run is working, is queued into it. A built-in
-``/command`` runs here; any other ``/name`` is a skill and goes to the model.
+``/command`` runs here; any other ``/name`` is a skill or an MCP prompt and goes to the model.
 """
 
 from __future__ import annotations
@@ -84,11 +84,12 @@ class CommandsMixin(App[None]):
         }
 
     def command_entries(self) -> list[tuple[str, str, str]]:
-        """Every ``/command`` as ``(name, description, kind)``: built-ins first, then skills."""
+        """Every ``/command`` as ``(name, description, kind)``: built-ins first, then skills and
+        MCP prompts."""
         builtins = self._builtins()
         entries = [(name, desc, "builtin") for name, (desc, _) in builtins.items()]
         entries += [
-            (c.name, c.description, "skill")
+            (c.name, c.description, c.kind)
             for c in self.application.slash_commands()
             if c.name not in builtins
         ]
@@ -119,7 +120,7 @@ class CommandsMixin(App[None]):
             [
                 Option(
                     f"[bold $accent]/{name}[/]  [$foreground-muted]{escape(' '.join(desc.split())[:52])}"
-                    f"{'  ·skill' if kind == 'skill' else ''}[/]",
+                    f"{'' if kind == 'builtin' else '  ·' + kind}[/]",
                     id=name,
                 )
                 for name, desc, kind in matches[:30]
@@ -321,7 +322,9 @@ class CommandsMixin(App[None]):
         prompt.clear_text()
         if command:
             names = {c.name.lower().replace("_", "-") for c in self.application.slash_commands()}
-            if text.strip()[1:].split()[0].lower().replace("_", "-") not in names:
+            word = text.strip()[1:].split()[0].lower()
+            # an MCP prompt is checked by the application (its servers may still be starting)
+            if not word.startswith("mcp__") and word.replace("_", "-") not in names:
                 self.notify(
                     f"Unknown command {text.split()[0]}. Type / to see them.", severity="warning"
                 )
@@ -342,14 +345,19 @@ class CommandsMixin(App[None]):
             tab.title = text or images[0].name
             await self._name_session(tab.session_id, tab.title)
         self._bump_tokens(tab, text)
-        tab.mount(UserMessage(text, images=[image.name for image in images]))
+        bubble = UserMessage(text, images=[image.name for image in images])
+        tab.mount(bubble)
         delegated = _parse_delegation(text)
         if delegated is not None:
             # Honest delegation: the app can only start a run on the wired agent, so the
             # named subagent is reached by asking the model to delegate to it (P20).
             name, task = delegated
             text = f"Delegate this task to the `{name}` subagent: {task}"
-        await self._start_run(tab, text, images)
+        try:
+            await self._start_run(tab, text, images)
+        except ValueError as exc:  # an MCP prompt without the arguments it needs: nothing sent
+            await bubble.remove()
+            self.notify(str(exc), severity="error", timeout=10)
 
     async def _queue_input(self, text: str, images: tuple[Image, ...] = ()) -> None:
         """Send a message into the working run; the model reads it before its next step."""

@@ -83,7 +83,7 @@ class SlashCommand:
 
     name: str
     description: str
-    kind: str = "skill"  # "skill" or "builtin"
+    kind: str = "skill"  # "skill", "builtin" or "mcp" (an MCP server prompt)
 
 
 def format_when(iso: str | None, *, now: datetime | None = None) -> str:

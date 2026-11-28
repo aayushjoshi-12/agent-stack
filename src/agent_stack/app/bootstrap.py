@@ -345,7 +345,7 @@ def build_application(config: AppConfig | None = None) -> Application:
             dynamic=(
                 (
                     lambda tool, args: (
-                        bool(mcp and mcp.gated(tool))
+                        bool(mcp and mcp.gated(tool, args))
                         or (outside and external_target(tool, args, workspace) is not None)
                     )
                 )

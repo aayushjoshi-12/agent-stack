@@ -126,6 +126,9 @@ class FakeApplication:
     async def drain_background(self) -> None:
         self.drained = True
 
+    async def start_mcp(self) -> None:  # the TUI starts MCP servers in the background (P56)
+        pass
+
     storage_gc: Any = None  # agent-stack gc's collector (P50); /gc runs a dry run of it
 
     # memory suggestions (P53): set `memory_suggester` to anything to turn them on
