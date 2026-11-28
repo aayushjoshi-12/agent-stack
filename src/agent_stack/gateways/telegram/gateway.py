@@ -30,7 +30,7 @@ from typing import Any
 from agent_stack.app.application import Application, LineTurn, redact_secrets
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.gateways.base import (
-    MAX_IMAGE_BYTES,
+    MAX_SOURCE_BYTES,
     HistoryItem,
     Image,
     MessageEnvelope,
@@ -378,7 +378,7 @@ class TelegramGateway:
             await self._say(chat, "A run is in progress. Send the image again when it is done.")
             return
         try:
-            data = await self._api.download_file(file_id, MAX_IMAGE_BYTES)
+            data = await self._api.download_file(file_id, MAX_SOURCE_BYTES)
             image = make_image(data, name)
         except (TelegramError, ValueError) as exc:
             await self._say(chat, f"Cannot use that image: {exc}")

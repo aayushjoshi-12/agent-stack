@@ -110,7 +110,7 @@ class MessageBody(BaseModel):
 
 class ImageBody(BaseModel):
     name: str = Field(default="image", max_length=200)
-    data: str = Field(max_length=7_100_000)  # base64 of at most 5 MB
+    data: str = Field(max_length=28_000_000)  # base64 of at most 20 MB (downscaled after)
 
 
 class SendBody(BaseModel):

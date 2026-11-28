@@ -7,7 +7,7 @@ test("only small PNG, JPEG, WebP and GIF files can be attached", () => {
   assert.equal(imageProblem({ name: "b.webp", type: "image/webp", size: MAX_IMAGE_BYTES }), null);
   assert.match(imageProblem({ name: "c.pdf", type: "application/pdf", size: 10 }) ?? "", /not a PNG/);
   assert.match(imageProblem({ name: "d.svg", type: "image/svg+xml", size: 10 }) ?? "", /not a PNG/);
-  assert.match(imageProblem({ name: "e.jpg", type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 }) ?? "", /over 5 MB/);
+  assert.match(imageProblem({ name: "e.jpg", type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 }) ?? "", /over 20 MB/);
 });
 
 test("the base64 payload is what follows the comma of a data URL", () => {

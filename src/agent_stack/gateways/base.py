@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from agent_stack.core.events import AgentEvent
 from agent_stack.core.images import IMAGE_SUFFIXES, Image, load_image
-from agent_stack.core.images import MAX_IMAGE_BYTES as MAX_IMAGE_BYTES
+from agent_stack.core.images import MAX_SOURCE_BYTES as MAX_SOURCE_BYTES
 from agent_stack.core.images import make_image as make_image  # for gateways (P44)
 from agent_stack.core.images import sniff_mime as sniff_mime
 

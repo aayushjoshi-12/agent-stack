@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import PIL.Image
 import pytest
 from langchain_core.messages import HumanMessage
 from rich.console import Console
@@ -16,6 +18,8 @@ from agent_stack.core.context import estimate_tokens
 from agent_stack.core.images import (
     IMAGE_TOKENS,
     MAX_IMAGE_BYTES,
+    MAX_SIDE,
+    MAX_SOURCE_BYTES,
     content_text,
     decode_image,
     image_block,
@@ -37,14 +41,45 @@ from tests.unit.gateway_fakes import FakeApplication
 from tests.unit.test_telegram_gateway import OWNER, FakeApi, _gateway, _settle
 
 
+def _encoded(fmt: str, size: tuple[int, int], noise: bool = False) -> bytes:
+    image = (
+        PIL.Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3))
+        if noise
+        else PIL.Image.new("RGB", size, (200, 0, 0))
+    )
+    out = io.BytesIO()
+    image.save(out, fmt)
+    return out.getvalue()
+
+
 def test_make_image_sniffs_the_type_and_caps_the_size() -> None:
     assert make_image(RED, "a.png").mime == "image/png"
-    assert make_image(b"\xff\xd8\xff\xe0rest", "b.jpg").mime == "image/jpeg"
-    assert make_image(b"RIFF\0\0\0\0WEBPVP8 ", "c.webp").mime == "image/webp"
+    assert make_image(_encoded("JPEG", (8, 8)), "b.jpg").mime == "image/jpeg"
+    assert make_image(_encoded("WEBP", (8, 8)), "c.webp").mime == "image/webp"
     with pytest.raises(ValueError, match="not a PNG"):
         make_image(b"%PDF-1.7", "d.png")  # the name does not decide the type
-    with pytest.raises(ValueError, match="limited to 5 MB"):
-        make_image(RED + b"\0" * MAX_IMAGE_BYTES, "e.png")
+    with pytest.raises(ValueError, match="not a readable image"):
+        make_image(b"\xff\xd8\xff\xe0rest", "e.jpg")
+    with pytest.raises(ValueError, match="limited to 20 MB"):
+        make_image(RED + b"\0" * MAX_SOURCE_BYTES, "f.png")
+
+
+def test_a_big_image_is_downscaled_to_1568_px_on_its_long_side() -> None:
+    image = make_image(_encoded("JPEG", (4000, 1000)), "wide.jpg")
+    with PIL.Image.open(io.BytesIO(image.data)) as shrunk:
+        assert shrunk.size == (MAX_SIDE, 392)
+        assert shrunk.format == "JPEG"
+    assert image.name == "wide.jpg"
+    small = _encoded("PNG", (800, 600))
+    assert make_image(small).data == small  # within the caps: untouched
+
+
+def test_a_png_still_over_5_mb_after_shrinking_becomes_a_jpeg() -> None:
+    noisy = _encoded("PNG", (2000, 2000), noise=True)  # ~12 MB; ~7 MB at 1568 px as PNG
+    assert len(noisy) > MAX_IMAGE_BYTES
+    image = make_image(noisy, "noise.png")
+    assert image.mime == "image/jpeg"
+    assert len(image.data) <= MAX_IMAGE_BYTES
 
 
 def test_the_token_estimate_counts_an_image_not_its_base64() -> None:

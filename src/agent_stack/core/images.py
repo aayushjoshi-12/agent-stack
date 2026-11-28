@@ -10,13 +10,20 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-#: Anthropic's per-image limit; a bigger image is refused, not shrunk (no imaging dependency).
+import PIL.Image
+
+#: Anthropic's per-image limit, checked after downscaling.
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+#: The largest file taken in before downscaling (Telegram's bot download limit too).
+MAX_SOURCE_BYTES = 20 * 1024 * 1024
+#: The long side an image is downscaled to (Anthropic resizes anything bigger anyway).
+MAX_SIDE = 1568
 #: What one image costs in the token estimate (a ~1100x1100 image on Anthropic's 750 px/token).
 IMAGE_TOKENS = 1600
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
@@ -46,25 +53,47 @@ def sniff_mime(data: bytes) -> str | None:
 
 
 def make_image(data: bytes, name: str = "image") -> Image:
-    """Check ``data`` is a PNG, JPEG, WebP or GIF within the size cap; ValueError otherwise."""
-    _check_size(len(data), name)
+    """A PNG, JPEG, WebP or GIF, downscaled to fit the caps; ValueError otherwise."""
+    _check_size(len(data), name, MAX_SOURCE_BYTES)
     mime = sniff_mime(data)
     if mime is None:
         raise ValueError(f"{name} is not a PNG, JPEG, WebP or GIF image")
+    try:
+        data, mime = _fit(data, mime)
+    except (OSError, ValueError, PIL.Image.DecompressionBombError):
+        raise ValueError(f"{name} is not a readable image") from None
+    _check_size(len(data), name, MAX_IMAGE_BYTES)
     return Image(data=data, mime=mime, name=name)
 
 
 def load_image(path: Path) -> Image:
     """Read an image file from disk (size checked before it is read)."""
-    _check_size(path.stat().st_size, path.name)
+    _check_size(path.stat().st_size, path.name, MAX_SOURCE_BYTES)
     return make_image(path.read_bytes(), path.name)
 
 
-def _check_size(size: int, name: str) -> None:
-    if size > MAX_IMAGE_BYTES:
+def _fit(data: bytes, mime: str) -> tuple[bytes, str]:
+    """Shrink the long side to ``MAX_SIDE`` and re-encode; JPEG when that is still too big."""
+    with PIL.Image.open(io.BytesIO(data)) as image:
+        if max(image.size) <= MAX_SIDE and len(data) <= MAX_IMAGE_BYTES:
+            return data, mime
+        if getattr(image, "is_animated", False):
+            return data, mime  # shrinking would drop the frames; the size check decides
+        image.thumbnail((MAX_SIDE, MAX_SIDE))
+        fmt = {"image/jpeg": "JPEG", "image/webp": "WEBP"}.get(mime, "PNG")
+        out = io.BytesIO()
+        (image.convert("RGB") if fmt == "JPEG" else image).save(out, fmt)
+        if out.tell() > MAX_IMAGE_BYTES and fmt != "JPEG":
+            out = io.BytesIO()
+            image.convert("RGB").save(out, "JPEG", quality=85)
+            fmt = "JPEG"
+    return out.getvalue(), f"image/{fmt.lower()}"
+
+
+def _check_size(size: int, name: str, limit: int) -> None:
+    if size > limit:
         raise ValueError(
-            f"{name} is {size / 1_048_576:.1f} MB; images are limited to "
-            f"{MAX_IMAGE_BYTES // 1_048_576} MB"
+            f"{name} is {size / 1_048_576:.1f} MB; images are limited to {limit // 1_048_576} MB"
         )
 
 

@@ -360,7 +360,7 @@ def filesystem_tools(
 
         Fails if the file does not exist or is larger than the read cap (1 MiB) — for big
         files, search first or read the relevant region. ``path`` is relative to the
-        workspace root. A PNG, JPEG, WebP or GIF image (up to 5 MB) is shown to you as an
+        workspace root. A PNG, JPEG, WebP or GIF image (up to 20 MB, downscaled) is shown to you as an
         image.
         """
         if path.lower().endswith(IMAGE_SUFFIXES):
