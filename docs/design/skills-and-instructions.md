@@ -150,7 +150,13 @@ may call only those tools plus `load_skill`/`read_skill_resource`; any other cal
 result without reaching the approval prompt. It is a restriction, never a pre-approval (Claude
 Code reads it as "may use without asking"): a skill is a file any cloned repo can carry, so it
 must not be able to skip approvals. Loading several skills intersects their lists; the scope ends
-with the run, and a subagent started under it gets only the allowed tools.
+with the run, and a subagent started under it gets only the allowed tools. Claude Code names map
+to ours (`Read` `read_file`, `Grep` `grep_files`, `Glob` `search_files`, `LS` `list_directory`,
+`Edit` `edit_file`, `Write` `write_file`, `Bash` `run_command`, `WebFetch`, `WebSearch`).
+`Bash(git:*)` allows `run_command` only for commands that start with `git` (an entry without
+`:*` must match exactly) and contain no `; & | $ < >` or backtick; a subagent does not inherit a
+pattern-limited `run_command`. Other argument patterns (`Read(./src/**)`) cannot be checked, so
+they allow nothing.
 
 **Validation** (fail loudly, at discovery):
 

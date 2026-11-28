@@ -15,8 +15,10 @@ wrote, so both are reachable by prompt injection.
   that declares it, the run may call only those tools plus the two skill tools; any other call is
   an error result and never reaches the approval prompt. Listed tools that need approval still
   need it. Several loaded skills intersect. The scope lives on the run's `RunContext`
-  (`SkillScope`) and ends with the run. Names must match ours exactly: Claude Code names such as
-  `Read` or `Bash(git:*)` match nothing, which blocks (the safe failure).
+  (`SkillScope`) and ends with the run. Names must match ours, after Claude Code names (`Read`,
+  `Bash`, ...) are mapped to them; `Bash(git:*)` allows `run_command` per call only for matching,
+  unchained commands, and an argument pattern that cannot be checked (`Read(./src/**)`) matches
+  nothing, which blocks (the safe failure).
 - **A subagent's permissions are the intersection with its parent's.** `delegate` starts the
   child as `inherit(child, parent, scope)`: only tools the parent has and its active skill
   allows, and a policy that is the union of both (`ToolPolicy.union`), so every call the parent
@@ -31,5 +33,5 @@ wrote, so both are reachable by prompt injection.
   run's handle stream, with the child's run and session ids. The CLI, TUI and Telegram read only
   that stream; before this a child waiting for a human hung there (the web UI already watched
   child runs, and reads the bus, so it sees no duplicate).
-- A vendored Claude Code skill with `allowed-tools: Read Grep` can call no real tool here until an
-  alias map exists.
+- A vendored Claude Code skill with `allowed-tools: Read Grep` gets `read_file` and `grep_files`
+  through an alias map.

@@ -19,6 +19,7 @@ from agent_stack.core.runtime import AgentRuntime
 from agent_stack.core.session import InMemorySessionStore
 from agent_stack.persistence.memory import InMemoryRunStore
 from agent_stack.skills import SkillLoader, SkillRegistry, skill_tools
+from agent_stack.skills.tools import _translate
 from agent_stack.subagents.delegation import delegate, inherit
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
@@ -228,3 +229,74 @@ def test_coder_is_registered_within_the_parents_tools(
     assert {"read_file", "write_file", "edit_file", "run_command"} <= names
     assert names <= {t.name for t in app.agent.tools}
     assert coder.model == app.agent.model
+
+
+def test_claude_code_names_and_bash_patterns_parse_and_translate(tmp_path: Path) -> None:
+    _skill(tmp_path, "vendored", "Read, Grep, Bash(git add:*), Bash(git status:*), Read(./src/**)")
+    (meta,) = SkillLoader([tmp_path]).discover()
+    assert meta.allowed_tools == (
+        "Read",
+        "Grep",
+        "Bash(git add:*)",
+        "Bash(git status:*)",
+        "Read(./src/**)",
+    )
+    names, commands = _translate(meta.allowed_tools)
+    assert names == ["read_file", "grep_files", "run_command", "run_command"]
+    assert commands == ["git add:*", "git status:*"]
+    # a plain Bash lifts the patterns; an argument pattern we cannot check allows nothing
+    assert _translate(("Bash", "Bash(git:*)")) == (["run_command", "run_command"], [])
+    assert _translate(("Edit(./x)",)) == ([], [])
+
+
+def test_bash_patterns_limit_run_command_per_call() -> None:
+    scope = SkillScope()
+    scope.narrow("git", ["run_command"], ["git:*", "make check"])
+    assert scope.allows("run_command", {"command": "git status"})
+    assert scope.allows("run_command", {"command": "make check"})
+    assert not scope.allows("run_command", {"command": "make install"})
+    assert not scope.allows("run_command", {"command": "gitx"})
+    assert not scope.allows("run_command", {"command": "git status; rm -rf ."})
+    assert not scope.allows("run_command", {"command": "git log $(rm x)"})
+    assert not scope.allows("run_command")  # no args to check: a subagent does not inherit it
+    scope.narrow("status", ["run_command"], ["git status:*"])
+    assert scope.allows("run_command", {"command": "git status -s"})
+    assert not scope.allows("run_command", {"command": "git push"})
+    assert "run_command (only: git:*, make check and git status:*)" in scope.describe()
+
+
+async def test_a_vendored_skill_runs_only_its_listed_commands(tmp_path: Path) -> None:
+    _skill(tmp_path, "gitter", "Read, Bash(git:*)")
+    read, command = CountingTool("read_file"), CountingTool("run_command")
+    grep = CountingTool("grep_files")
+    tools = (*skill_tools(SkillRegistry(SkillLoader([tmp_path]))), read, command, grep)
+    model = FakeChatModel(
+        [
+            ai(tool_calls=[call("load_skill", {"name": "gitter"})]),
+            ai(
+                tool_calls=[
+                    call("read_file", {"path": "a"}, id="c2"),
+                    call("run_command", {"command": "git status"}, id="c3"),
+                    call("run_command", {"command": "ls"}, id="c4"),
+                    call("grep_files", {"pattern": "x"}, id="c5"),
+                ]
+            ),
+            ai("done"),
+        ]
+    )
+    agent = Agent(name="assistant", model="test:model", tools=tools)  # type: ignore[arg-type]
+    bus = InMemoryEventBus()
+    runtime = AgentRuntime(
+        agent=agent,
+        model=model,
+        tool_executor=ToolExecutor(ToolRegistry(list(tools))),  # type: ignore[arg-type]
+        session_store=InMemorySessionStore(),
+        event_bus=bus,
+    )
+    manager = RunManager(runtime=runtime, run_store=InMemoryRunStore(), event_bus=bus)
+
+    handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="go"))
+    assert (await handle.result()).content == "done"
+    assert (read.runs, command.runs, grep.runs) == (1, 1, 0)
+    seen = [str(m.content) for m in model.calls[2]]
+    assert any("run_command (only: git:*)" in text for text in seen)

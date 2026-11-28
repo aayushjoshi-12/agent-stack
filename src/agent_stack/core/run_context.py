@@ -11,11 +11,12 @@ module).
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Iterable, Iterator
+import re
+from collections.abc import Awaitable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from langchain_core.messages import AIMessage
 
@@ -76,24 +77,58 @@ class RunServices(Protocol):
     async def list_child_ids(self, parent_run_id: str) -> list[str]: ...
 
 
+#: A command with any of these could run more than the one its pattern names.
+_CHAINING = re.compile(r"[;&|`$<>\n]")
+
+
+def _command_matches(command: str, pattern: str) -> bool:
+    """Claude Code's ``Bash(...)`` pattern: ``git:*`` or ``git *`` is a prefix, else exact."""
+    if pattern.endswith((":*", " *")):
+        prefix = pattern[:-2].rstrip()
+        return command == prefix or command.startswith(prefix + " ")
+    return command == pattern
+
+
 @dataclass
 class SkillScope:
     """The tools a run may still call, narrowed by each skill it loads (P49).
 
     ``allowed`` is ``None`` until a skill with ``allowed-tools`` is loaded; each such skill
-    intersects it, so loading a skill never widens what the run may do.
+    intersects it, so loading a skill never widens what the run may do. ``commands`` holds,
+    for each skill that allows ``run_command`` only for some commands, those patterns: a
+    command must match one pattern of every such skill.
     """
 
     allowed: frozenset[str] | None = None
     skills: tuple[str, ...] = ()
+    commands: tuple[frozenset[str], ...] = ()
 
-    def narrow(self, skill: str, tools: Iterable[str]) -> None:
+    def narrow(self, skill: str, tools: Iterable[str], commands: Iterable[str] = ()) -> None:
         names = frozenset(tools)
         self.allowed = names if self.allowed is None else self.allowed & names
         self.skills = (*self.skills, skill)
+        if patterns := frozenset(commands):
+            self.commands = (*self.commands, patterns)
 
-    def allows(self, tool: str) -> bool:
-        return self.allowed is None or tool in self.allowed
+    def allows(self, tool: str, args: Mapping[str, Any] | None = None) -> bool:
+        """Whether ``tool`` may run; without ``args`` a pattern-limited ``run_command`` may not."""
+        if self.allowed is not None and tool not in self.allowed:
+            return False
+        if tool != "run_command" or not self.commands:
+            return True
+        command = (args or {}).get("command")
+        if not isinstance(command, str) or _CHAINING.search(command):
+            return False
+        command = command.strip()
+        return all(any(_command_matches(command, p) for p in s) for s in self.commands)
+
+    def describe(self) -> str:
+        """The tools still allowed, as the model reads them."""
+        names = sorted(self.allowed or ())
+        if self.commands and "run_command" in names:
+            patterns = " and ".join(", ".join(sorted(s)) for s in self.commands)
+            names[names.index("run_command")] = f"run_command (only: {patterns})"
+        return ", ".join(names) or "(none)"
 
 
 @dataclass(frozen=True)

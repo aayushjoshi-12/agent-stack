@@ -554,11 +554,11 @@ class AgentRuntime:
                     if run_ctx is not None:
                         scope = run_ctx.skill_scope
                         for blocked in pending:
-                            if not scope.allows(str(blocked["name"])):
+                            if not scope.allows(str(blocked["name"]), blocked["args"]):
                                 rejected[str(blocked["id"])] = _rejected_result(
                                     blocked,
                                     f"skill {', '.join(scope.skills)} is active and allows only "
-                                    f"{', '.join(sorted(scope.allowed or ())) or '(none)'}",
+                                    f"{scope.describe()}",
                                 )
                     asked = time.monotonic()
                     for gated in pending:

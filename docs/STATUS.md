@@ -152,8 +152,8 @@ Still unverified (do these next):
 - A subagent gets only the tools its parent has (and its parent's active skill allows), and every
   call its parent would have to approve needs approval in the subagent too (P49); that is what
   makes the write-capable `coder` subagent safe. A skill's `allowed-tools` only restricts, never
-  pre-approves; it lasts for the run that loaded the skill, and Claude Code tool names (`Read`,
-  `Bash(git:*)`) do not match ours, so such a skill can call nothing but the skill tools.
+  pre-approves; it lasts for the run that loaded the skill. Claude Code tool names (`Read`,
+  `Bash(git:*)`) map to ours; an argument pattern other than `Bash(...)` allows nothing.
 - Tool output shown to the model is scrubbed with `redact(pairs=False)`: known env secrets and
   common key shapes only, so a secret in an unusual shape passes.
 - The `message_index` and `artifacts_index` tables are in the schema and `SqliteIndex` is

@@ -30,6 +30,8 @@ MAX_DESCRIPTION_CHARS = 1024
 
 _log = logging.getLogger(__name__)
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+#: One `allowed-tools` entry: a name, with an argument pattern kept whole (`Bash(git add:*)`).
+_TOOL_ENTRY = re.compile(r"[^\s,()]+(?:\([^)]*\))?")
 _FRONTMATTER_RE = re.compile(r"\A---[ \t]*\n(.*?\n)?---[ \t]*(?:\n|\Z)", re.DOTALL)
 
 
@@ -57,8 +59,8 @@ def _parse_skill_file(text: str) -> tuple[dict[str, str], str]:
     }
     tools = data.get("allowed-tools")
     if tools is not None:  # a YAML list, or one string of names split by commas or spaces
-        names = tools if isinstance(tools, list) else str(tools).replace(",", " ").split()
-        fields["allowed-tools"] = " ".join(str(name) for name in names)
+        text = ", ".join(str(n) for n in tools) if isinstance(tools, list) else str(tools)
+        fields["allowed-tools"] = "\n".join(_TOOL_ENTRY.findall(text))
     return fields, text[match.end() :]
 
 
@@ -92,7 +94,8 @@ def _parse_skill(directory: Path) -> SkillMetadata:
             f"max {MAX_DESCRIPTION_CHARS})"
         )
 
-    allowed_tools = tuple(fields["allowed-tools"].split()) if "allowed-tools" in fields else None
+    allowed = fields.get("allowed-tools")
+    allowed_tools = tuple(allowed.splitlines()) if allowed is not None else None
     return SkillMetadata(
         name=name,
         description=description,
