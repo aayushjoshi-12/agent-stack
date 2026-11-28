@@ -1831,10 +1831,10 @@ Standard `OTEL_*` variables apply; service name defaults to `agent-stack`;
   at the previous event of the same run (run start, last tool result, ...). A `purpose` call (the
   title, made beside the run) is a zero-length span.
 - `tool.call`: name, call id, arguments sanitised by `audit_record` (the audit/event-log rules),
-  ok, `duration_ms`; ERROR status with the redacted error. A parallel batch's tools end together
-  (the runtime publishes `TOOL_COMPLETED` after the batch).
-- `subagent`: child run under the parent's `delegate` span (bound at `SUBAGENT_STARTED`, oldest
-  open unbound delegate first).
+  ok, `duration_ms`; ERROR status with the redacted error. Each span ends at its start plus the
+  tool's own `duration_ms` (since 2026-11-28; before, a parallel batch's tools ended together).
+- `subagent`: child run under the parent's `delegate` span (bound at `SUBAGENT_STARTED` by its
+  `tool_call_id`; oldest open unbound delegate when the event has none).
 - Failure ends the open spans with ERROR. A hard cancel publishes no terminal event (by design),
   so the spans end on the child's `SUBAGENT_COMPLETED`, the session's next run, the parent's end,
   or `close()` at exit, at the run's last seen event, with ERROR.
