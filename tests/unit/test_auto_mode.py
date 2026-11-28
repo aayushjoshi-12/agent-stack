@@ -23,6 +23,7 @@ from agent_stack.core.event_bus import InMemoryEventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.runtime import AgentRuntime
 from agent_stack.core.session import InMemorySessionStore
+from agent_stack.gateways.base import SessionUsage
 from agent_stack.models.decisions import Choice, DecisionModel
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
@@ -299,6 +300,17 @@ async def test_auto_allow_runs_the_tool_without_asking_anyone() -> None:
     assert not [e for e in bus.events if e.type is EventType.APPROVAL_REQUIRED]
 
 
+async def test_the_advisors_own_spend_is_published_as_model_usage() -> None:
+    usage = {"model": "~typesafe/jev-latest", "cost_usd": 0.00003, "purpose": "auto"}
+    runtime, _tool, bus = _run(ScriptedAdvisor(Advice(Verdict.ALLOW, "fine", usage)), "auto")
+    await _go(runtime)
+    spent = [e.data for e in bus.events if e.type is EventType.MODEL_USAGE]
+    assert usage in spent  # so every gateway's spend line counts it, like a title call
+    total = SessionUsage().plus({"input_tokens": 900, "cost_usd": 0.01}).plus(usage)
+    assert total.cost_usd == pytest.approx(0.01003) and total.calls == 2
+    assert total.last_input_tokens == 900  # a side call does not move the context size
+
+
 async def test_monitor_notes_never_reach_the_advisor_as_the_request() -> None:
     from agent_stack.core.run import RunManager
     from agent_stack.gateways.base import MessageEnvelope
@@ -451,6 +463,13 @@ async def test_jev_decides_what_the_rules_cannot(
     assert approver.calls == 1
     if isinstance(answer, Choice):
         assert approver.cost == pytest.approx(0.00003)
+        assert advice.usage == {
+            "model": "~typesafe/jev-latest",
+            "cost_usd": 0.00003,
+            "purpose": "auto",
+        }
+    else:
+        assert advice.usage is None
 
 
 async def test_the_rules_settle_a_call_without_asking_jev() -> None:

@@ -77,6 +77,8 @@ class Verdict(StrEnum):
 class Advice:
     verdict: Verdict
     reason: str = ""
+    #: What deciding cost, as ``model.usage`` data, when the advisor's model priced its call.
+    usage: Mapping[str, Any] | None = None
 
 
 class ApprovalAdvisor(Protocol):

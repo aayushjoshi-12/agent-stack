@@ -1261,6 +1261,14 @@ class AgentRuntime:
             )
         except Exception as exc:
             advice = Advice(Verdict.ASK, f"auto mode could not decide ({type(exc).__name__})")
+        if advice.usage is not None:  # the advisor's model call is this conversation's spend too
+            await self._emit(
+                EventType.MODEL_USAGE,
+                run_id=run_id,
+                session_id=session_id,
+                parent_run_id=parent_run_id,
+                data=dict(advice.usage),
+            )
         await self._emit(
             EventType.APPROVAL_AUTO,
             run_id=run_id,

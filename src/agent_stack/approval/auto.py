@@ -25,6 +25,7 @@ import logging
 import re
 import shlex
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -333,12 +334,14 @@ class AutoApprover:
             _LOG.warning("auto-mode decision model failed: %s", type(exc).__name__)
             return Advice(Verdict.ASK, f"the decision model did not answer ({type(exc).__name__})")
         self.cost += picked.cost
+        # Published as model.usage by the runtime, so it counts in the conversation's spend.
+        usage = {"model": model.model, "cost_usd": picked.cost, "purpose": "auto"}
         if picked.choice is None:
-            return Advice(Verdict.ASK, "the decision model gave no verdict")
+            return Advice(Verdict.ASK, "the decision model gave no verdict", usage)
         sure = f"{picked.confidence:.0%} sure"
         if picked.confidence < _MIN_CONFIDENCE:
-            return Advice(Verdict.ASK, f"unsure: it leaned to {picked.choice} ({sure})")
-        return Advice(Verdict(picked.choice), f"{_VERDICT_OPTIONS[picked.choice]} ({sure})")
+            return Advice(Verdict.ASK, f"unsure: it leaned to {picked.choice} ({sure})", usage)
+        return Advice(Verdict(picked.choice), f"{_VERDICT_OPTIONS[picked.choice]} ({sure})", usage)
 
     async def _classify(self, tool: str, args: Mapping[str, Any], request: str | None) -> Advice:
         brief = self._brief(tool, args, request)
@@ -372,4 +375,4 @@ _MIN_CONFIDENCE = 0.7
 
 def _labelled(source: str, advice: Advice) -> Advice:
     """Say who decided, so the user can see when the classifier model was (not) used."""
-    return Advice(advice.verdict, f"[{source}] {advice.reason}")
+    return replace(advice, reason=f"[{source}] {advice.reason}")

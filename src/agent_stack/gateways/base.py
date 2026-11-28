@@ -137,7 +137,10 @@ class SessionUsage:
             calls=self.calls + 1,
             priced_calls=self.priced_calls + (1 if priced else 0),
             input_tokens=self.input_tokens + int(data.get("input_tokens", 0) or 0),
-            last_input_tokens=int(data.get("input_tokens", 0) or 0),
+            # A side call (title, memory, auto mode) did not see this conversation's context.
+            last_input_tokens=self.last_input_tokens
+            if data.get("purpose")
+            else int(data.get("input_tokens", 0) or 0),
             output_tokens=self.output_tokens + int(data.get("output_tokens", 0) or 0),
             reasoning_tokens=self.reasoning_tokens + int(data.get("reasoning_tokens", 0) or 0),
             cache_read_tokens=self.cache_read_tokens + int(data.get("cache_read_tokens", 0) or 0),
