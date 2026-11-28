@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -180,6 +182,48 @@ async def test_history_rows_carry_the_run_that_wrote_them(tmp_path: Path) -> Non
     runs = [r["run_id"] for r in rows]
     assert all(runs) and len(set(runs)) == 2  # two turns, two runs: the web hides a live one
     assert [r["kind"] for r in rows if r["run_id"] == runs[0]] == ["user", "tool", "assistant"]
+
+
+async def test_history_rows_name_their_turn_and_a_queued_repeat_names_none(
+    tmp_path: Path,
+) -> None:
+    class Held(FakeChatModel):
+        def __init__(self) -> None:
+            super().__init__([ai("first"), ai("working"), ai("done")])
+            self.started = asyncio.Event()
+            self.go = asyncio.Event()
+
+        async def ainvoke(self, messages: Any, **kwargs: Any) -> Any:
+            if len(self.calls) == 1:  # hold the second turn's call until the input is queued
+                self.started.set()
+                await self.go.wait()
+            return await super().ainvoke(messages)
+
+    model = Held()
+    w = _world(tmp_path, model)
+    first = await w.app.send_message(MessageEnvelope(principal="u1", session="s1", text="go"))
+    await first.result()
+    settings = WebSettings(token=TOKEN, principal="u1")
+    client = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(w.app, settings)), base_url="http://t"
+    )
+    async with client:
+        sent = await client.post("/sessions/s1/messages", headers=HEADERS, json={"text": "next"})
+        run = sent.json()["run_id"]
+        await model.started.wait()
+        queued = await client.post(f"/runs/{run}/input", headers=HEADERS, json={"text": "go"})
+        assert queued.json() == {"accepted": True}
+        model.go.set()
+        await client.get(f"/runs/{run}/events", headers=HEADERS)
+        turns = (await client.get("/sessions/s1/turns", headers=HEADERS)).json()
+        rows = (await client.get("/sessions/s1", headers=HEADERS)).json()["history"]
+    users = [(r["text"], r["started_event_id"]) for r in rows if r["kind"] == "user"]
+    assert users == [
+        ("go", turns[0]["started_event_id"]),
+        ("next", turns[1]["started_event_id"]),
+        ("go", None),  # queued into the second turn: it has no turn of its own
+    ]
+    assert all(r["started_event_id"] is None for r in rows if r["kind"] != "user")
 
 
 async def test_diff_and_merge_endpoints(tmp_path: Path) -> None:

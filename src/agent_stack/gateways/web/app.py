@@ -207,7 +207,7 @@ def _images(body: SendBody) -> tuple[Image, ...]:
     return images
 
 
-def _history_json(item: HistoryItem) -> dict[str, Any]:
+def _history_json(item: HistoryItem, started_event_id: str | None = None) -> dict[str, Any]:
     return {
         "kind": item.kind,
         "text": item.text,
@@ -216,6 +216,7 @@ def _history_json(item: HistoryItem) -> dict[str, Any]:
         "images": list(item.images),
         "image_names": list(item.image_names),
         "run_id": item.run_id,
+        "started_event_id": started_event_id,  # the turn this user row rewinds to, if any
     }
 
 
@@ -310,11 +311,20 @@ def create_app(
         await owned_session(session_id)
         session = await application.get_session(session_id)
         history = await application.session_history(session_id)
+        # A turn's prompt is the first user row its run wrote; later ones were queued into it.
+        starts: dict[str, str] = {}
+        with contextlib.suppress(PersistenceError, RuntimeError):
+            for line in await application.timeline.lineage(session_id):
+                starts.setdefault(line.turn.run_id, line.turn.started_event_id)
+        rows = []
+        for item in history:
+            first = item.kind == "user" and item.run_id
+            rows.append(_history_json(item, starts.pop(item.run_id, None) if first else None))
         return {
             "id": session_id,
             "title": session.title if session else None,
             "branch_of": session.branch_of if session else None,
-            "history": [_history_json(h) for h in history],
+            "history": rows,
         }
 
     @api.patch("/sessions/{session_id}", dependencies=auth)

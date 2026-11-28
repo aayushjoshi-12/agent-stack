@@ -13,6 +13,8 @@ export type HistoryRow = {
   image_names?: string[];
   /** The run that wrote it ("" for older lines). */
   run_id?: string;
+  /** A turn's own prompt: the turn it rewinds to (`TurnInfo.started_event_id`). */
+  started_event_id?: string | null;
 };
 export type SessionDetail = { id: string; title: string | null; branch_of: string | null; history: HistoryRow[] };
 export type RunInfo = {

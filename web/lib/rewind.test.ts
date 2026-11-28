@@ -58,3 +58,14 @@ test("nothing to map", () => {
   assert.equal(rewindTargets([], []).size, 0);
   assert.equal(rewindTargets([user("hi")], []).size, 0);
 });
+
+test("rows that carry their turn's id map exactly, even when a queued message repeats a turn's text", () => {
+  const prompt = (text: string, run: string, id: string | null): HistoryRow => ({
+    ...user(text),
+    run_id: run,
+    started_event_id: id,
+  });
+  const rows = [prompt("go", "r1", "e1"), reply("a"), prompt("next", "r2", "e2"), prompt("go", "r2", null), reply("b")];
+  const turns = [turn("go", "e1"), turn("next", "e2")];
+  assert.deepEqual(ids(rewindTargets(rows, turns)), ["0:e1", "2:e2"]);
+});
