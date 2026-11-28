@@ -39,7 +39,7 @@ make fmt       # format
 ## Run
 
 ```bash
-uv tool install --editable .   # one-time: put `agent-stack` on PATH
+make install-tool   # one-time: put `agent-stack` on PATH (editable)
 agent-stack         # launch the TUI (single command)
 ```
 

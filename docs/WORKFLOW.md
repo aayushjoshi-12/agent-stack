@@ -77,13 +77,17 @@ Naming is **phase-prefixed**: `P14-terminal-smoke.py`, never `terminal-smoke.py`
 | Target | What it does |
 |---|---|
 | `make install` | `uv sync` and `npm ci` in `web/` |
-| `make check` | ruff, mypy, pytest and the web checks, concurrently: **the commit gate** (also bare `make`) |
+| `make help` | list the targets (also bare `make`) |
+| `make install-tool` | put `agent-stack` on PATH (editable) |
+| `make check` | ruff, mypy, pytest and the web checks, concurrently: **the commit gate** |
 | `make fmt` | import-sort and format: ruff, and Biome in `web/` |
 | `make run` | `python -m agent_stack` |
-| `make visual` | web screenshots vs the committed macOS baselines (P58; not in `check`) |
-| `make visual-update` | rewrite those baselines (look at them before committing) |
+| `make clean` | remove caches and build output |
 
-The Linux baselines CI checks: `web/visual/linux.sh` (Docker), `--update-snapshots` to rewrite.
+Make is for setting up, running and cleaning the project. The web screenshot tests (P58) are
+test scripts: `npm run test:visual` in `web/` against the macOS baselines
+(`test:visual:update` rewrites them), `web/visual/linux.sh` against the Linux ones CI checks
+(`--update-snapshots` rewrites them).
 Plans, handoffs and smoke tests in `tmp/` are written directly, no scaffold target.
 
 ---

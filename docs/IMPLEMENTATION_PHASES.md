@@ -2507,7 +2507,8 @@ network or credentials.
 - Later fix (2026-11-28): Linux baselines (`*-linux.png`) made in the pinned Playwright image
   (`web/visual/Dockerfile`, linux/amd64 like GitHub's runners) by
   `web/visual/linux.sh --update-snapshots`; the script without it checks them and CI runs it as
-  a separate `visual` job.
+  a separate `visual` job. The make targets became web test scripts: `npm run test:visual`
+  and `test:visual:update` in `web/`.
 
 **Acceptance**
 - Five consecutive runs green (about 6 s of tests, 8 s with the cached build).

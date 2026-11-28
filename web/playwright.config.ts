@@ -1,6 +1,6 @@
 // The visual regression suite (P58): the real API over a scripted model (tests/visual/serve.py)
-// and the built web app (`next start`), screenshotted by Chromium. `make visual` builds and runs
-// it; `make visual-update` rewrites the baselines. Baselines are per platform (the file name ends
+// and the built web app (`next start`), screenshotted by Chromium. `npm run test:visual` builds and
+// runs it; `npm run test:visual:update` rewrites the baselines. Baselines are per platform (the file name ends
 // in -darwin or -linux): fonts rasterise differently, so only the committed platform is checked.
 import { defineConfig } from "@playwright/test";
 

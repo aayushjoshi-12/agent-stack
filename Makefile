@@ -1,12 +1,19 @@
-.PHONY: install check fmt run visual visual-update
+.PHONY: help install install-tool check fmt run clean
 
-.DEFAULT_GOAL := check
+.DEFAULT_GOAL := help
 
 UV ?= uv
+
+# A target with a trailing `## description` shows up here.
+help: ## show this list
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 install: ## install the project and dev dependencies (uv sync, npm ci in web/)
 	$(UV) sync
 	cd web && npm ci
+
+install-tool: ## put agent-stack on PATH (editable)
+	$(UV) tool install --editable .
 
 # The commit gate, run concurrently: ruff (lint and format check), strict mypy, pytest, and the
 # web's Biome, tsc and tests.
@@ -26,11 +33,6 @@ fmt: ## sort imports and format: ruff, and Biome in web/
 run: ## start the app (python -m agent_stack)
 	$(UV) run python -m agent_stack
 
-# Visual regression (P58): the real API over a scripted model + the built web app, in Chromium,
-# against the macOS baselines (`-darwin.png`). Not part of `check`. The Linux baselines CI checks
-# are run and rewritten by web/visual/linux.sh (Docker).
-visual: ## web screenshots against the committed baselines (builds web/ first)
-	cd web && npm run --silent build >/dev/null && npx playwright test
-
-visual-update: ## rewrite the web screenshot baselines (then look at them before committing)
-	cd web && npm run --silent build >/dev/null && npx playwright test --update-snapshots
+clean: ## remove caches and build output
+	find . -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
+	rm -rf .pytest_cache .mypy_cache .ruff_cache build dist *.egg-info

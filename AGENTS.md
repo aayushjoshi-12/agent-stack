@@ -31,10 +31,13 @@ make install    # uv sync + npm ci in web/
 make check      # the commit gate: Python ruff + mypy + pytest, web Biome + tsc + tests
 make fmt        # ruff import-sort + format, Biome format + safe fixes in web/
 make run        # python -m agent_stack
-make visual     # web screenshots vs committed baselines (macOS; not in check)
-make visual-update  # rewrite them after an intended web change; look before committing
-web/visual/linux.sh # the same against the Linux baselines, in Docker (what CI runs);
-                    # --update-snapshots rewrites them; do both after a web change
+make clean      # remove caches and build output
+make help       # list the targets
+
+# web screenshot tests (not in check): macOS baselines here, Linux ones in Docker (what CI runs);
+# after an intended web change rewrite both and look at the images before committing
+cd web && npm run test:visual          # npm run test:visual:update rewrites
+web/visual/linux.sh                    # --update-snapshots rewrites
 ```
 
 ## Conventions
