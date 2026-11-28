@@ -9,11 +9,11 @@ into spans, so the runtime carries no tracing code. One trace per top-level run:
   ...) and ends at the usage event. A usage with a ``purpose`` (the conversation title, made
   beside the run) has no known start and is a zero-length span.
 - ``tool.call``: tool name, call id, arguments (sanitised exactly as the audit log does), ok,
-  duration.
+  duration. ``TOOL_COMPLETED`` is published once the whole batch is done, so the span ends
+  at the start plus the call's own ``duration_ms``.
 - ``subagent``: a child run, under the parent's ``delegate`` tool span. ``SUBAGENT_STARTED``
-  (published before the child's first event) binds the child to the parent's oldest open
-  ``delegate`` span not yet bound; with several delegate calls in flight the pairing is in
-  start order.
+  (published before the child's first event) names the ``delegate`` call that started it
+  (``tool_call_id``); without one, the oldest open ``delegate`` span not yet bound.
 
 Every span gets explicit start/end times from event timestamps. A hard-cancelled run
 publishes no terminal event (by design), so its spans are ended by whatever comes next: a
@@ -93,8 +93,11 @@ class RunTracer:
         elif kind is EventType.TOOL_COMPLETED:
             self._tool_completed(run, event, now)
         elif kind is EventType.SUBAGENT_STARTED:
-            if run.delegates:
-                call_id = run.delegates.pop(0)
+            call_id = data.get("tool_call_id")
+            if call_id not in run.delegates:  # an event without one: the oldest open delegate
+                call_id = run.delegates[0] if run.delegates else None
+            if call_id is not None:
+                run.delegates.remove(call_id)
                 self._child_parent[str(data.get("child_run_id"))] = run.tools[call_id][0]
         elif kind is EventType.SUBAGENT_COMPLETED:
             child = str(data.get("child_run_id"))
@@ -193,6 +196,9 @@ class RunTracer:
         if opened is None:
             return
         span, start = opened
+        took = event.data.get("duration_ms")  # the tool's own time; the event ends the batch
+        if isinstance(took, int | float):
+            now = min(now, start + int(took * 1_000_000))
         ok = event.data.get("ok") is not False
         span.set_attribute("agent_stack.tool.ok", ok)
         span.set_attribute("agent_stack.tool.duration_ms", (now - start) / 1_000_000)

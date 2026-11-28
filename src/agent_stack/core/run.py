@@ -32,6 +32,7 @@ from agent_stack.core.run_context import (
     run_context,
 )
 from agent_stack.core.runtime import AgentRuntime
+from agent_stack.core.tool_stream import current_tool_call_id
 
 if TYPE_CHECKING:
     from agent_stack.core.agent import Agent
@@ -527,7 +528,12 @@ class RunManager:
             run_id=parent_run_id,
             session_id=parent.session_id if parent is not None else parent_run_id,
             sequence=0,
-            data={"child_run_id": child_run_id, "agent_name": agent_name, "task": task},
+            data={
+                "child_run_id": child_run_id,
+                "agent_name": agent_name,
+                "task": task,
+                "tool_call_id": current_tool_call_id(),  # the parent's delegate call
+            },
         )
         with contextlib.suppress(Exception):
             await self._event_bus.publish(event)

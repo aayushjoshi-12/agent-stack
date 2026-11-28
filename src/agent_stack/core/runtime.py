@@ -696,6 +696,8 @@ class AgentRuntime:
                             "ok": result.success,
                             "error": result.error,
                         }
+                        if result.duration_ms is not None:  # the batch's event comes at its end
+                            data["duration_ms"] = round(result.duration_ms, 1)
                         if (
                             result.tool_name == "load_skill"
                             and run_ctx

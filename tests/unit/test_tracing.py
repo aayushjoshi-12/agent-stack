@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage
 
 from agent_stack.core.agent import Agent, SubAgentSpec
 from agent_stack.core.event_bus import InMemoryEventBus
+from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.run import RunManager, RunRequest
 from agent_stack.core.runtime import AgentRuntime
 from agent_stack.core.session import InMemorySessionStore
@@ -218,3 +219,88 @@ def test_on_builds_a_sink() -> None:
 
     (sink,) = tracing_from_env({"AGENT_STACK_OTEL": "1", "OTEL_TRACES_EXPORTER": "console"})
     assert isinstance(sink, RunTracer)
+
+
+async def test_tools_in_one_batch_end_at_their_own_time() -> None:
+    manager, exporter, _ = _setup(
+        [_ai(tool_calls=[call("quick", id="c1"), call("slow", id="c2")]), _ai("done")],
+        [SleepTool("quick", 0), SleepTool("slow", 0.3)],
+    )
+    handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="go"))
+    await handle.result()
+
+    tools = {
+        s.attributes["gen_ai.tool.name"]: s
+        for s in exporter.get_finished_spans()
+        if s.name == "tool.call"
+    }
+    assert tools["slow"].attributes["agent_stack.tool.duration_ms"] >= 300
+    assert tools["quick"].attributes["agent_stack.tool.duration_ms"] < 150
+    assert tools["quick"].end_time < tools["slow"].end_time
+
+
+async def test_concurrent_delegates_bind_their_subagents_by_call_id() -> None:
+    manager, exporter, tracer = _setup(
+        [
+            _ai(
+                tool_calls=[
+                    call("delegate", {"agent_name": "explorer", "task": "one"}, id="d1"),
+                    call("delegate", {"agent_name": "explorer", "task": "two"}, id="d2"),
+                ]
+            ),
+            _ai("done"),
+        ],
+        [],
+        child_script=[_ai("a"), _ai("b")],
+    )
+    started: list[AgentEvent] = []
+    write = tracer.write
+
+    def record(event: AgentEvent) -> None:
+        if event.type is EventType.SUBAGENT_STARTED:
+            started.append(event)
+        write(event)
+
+    tracer.write = record  # type: ignore[method-assign]
+    handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="go"))
+    await handle.result()
+
+    assert {(e.data["tool_call_id"], e.data["task"]) for e in started} == {
+        ("d1", "one"),
+        ("d2", "two"),
+    }
+    spans = exporter.get_finished_spans()
+    delegates = {s.attributes["gen_ai.tool.call.id"]: s for s in spans if s.name == "tool.call"}
+    for sub in (s for s in spans if s.name == "subagent"):
+        run_id = sub.attributes["agent_stack.run_id"]
+        (event,) = (e for e in started if e.data["child_run_id"] == run_id)
+        assert sub.parent.span_id == delegates[event.data["tool_call_id"]].context.span_id
+
+
+def test_subagent_started_out_of_order_still_binds_by_call_id() -> None:
+    exporter = InMemorySpanExporter()
+    provider = sdk.TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = RunTracer(provider.get_tracer("test"))
+
+    def emit(kind: EventType, run_id: str = "p", parent: str | None = None, **data: Any) -> None:
+        tracer.write(
+            AgentEvent.create(
+                kind, run_id=run_id, session_id="s1", sequence=0, data=data, parent_run_id=parent
+            )
+        )
+
+    emit(EventType.RUN_STARTED, agent="assistant")
+    emit(EventType.TOOL_STARTED, tool="delegate", tool_call_id="d1")
+    emit(EventType.TOOL_STARTED, tool="delegate", tool_call_id="d2")
+    emit(EventType.SUBAGENT_STARTED, child_run_id="k2", tool_call_id="d2")  # the second first
+    emit(EventType.RUN_STARTED, run_id="k2", parent="p", agent="explorer")
+    emit(EventType.RUN_COMPLETED, run_id="k2", parent="p")
+    emit(EventType.TOOL_COMPLETED, tool="delegate", tool_call_id="d2", ok=True)
+    emit(EventType.TOOL_COMPLETED, tool="delegate", tool_call_id="d1", ok=True)
+    emit(EventType.RUN_COMPLETED)
+
+    spans = exporter.get_finished_spans()
+    (sub,) = (s for s in spans if s.name == "subagent")
+    d2 = next(s for s in spans if s.attributes.get("gen_ai.tool.call.id") == "d2")
+    assert sub.parent.span_id == d2.context.span_id

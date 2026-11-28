@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -64,6 +65,8 @@ class ToolExecutionResult:
     message: ToolMessage
     success: bool
     error: str | None = None
+    #: How long the tool itself ran; tools in one batch run together but end apart.
+    duration_ms: float | None = None
 
 
 class ToolExecutor:
@@ -156,6 +159,7 @@ class ToolExecutor:
 
         timeout = self.timeout_seconds
         deadline = asyncio.timeout(None)
+        started = time.monotonic()
         try:
             tool = self.registry.get(tool_name)
             metadata = getattr(tool, "metadata", None) or {}
@@ -163,10 +167,11 @@ class ToolExecutor:
                 timeout = metadata["timeout_seconds"]  # a tool with its own bound
             deadline = asyncio.timeout(timeout)
             async with deadline:
-                with tool_output_sink(sink):
+                with tool_output_sink(sink, tool_call_id):
                     # Invoke with the *arguments*, never the whole tool_call dict.
                     result = await tool.ainvoke(tool_call["args"])
         except Exception as exc:
+            elapsed = (time.monotonic() - started) * 1000
             if isinstance(exc, TimeoutError) and deadline.expired():
                 so_far = "".join(captured)
                 exc = ToolTimeoutError(
@@ -183,8 +188,10 @@ class ToolExecutor:
                 ),
                 success=False,
                 error=str(exc),
+                duration_ms=elapsed,
             )
 
+        elapsed = (time.monotonic() - started) * 1000
         return ToolExecutionResult(
             tool_call_id=tool_call_id,
             tool_name=tool_name,
@@ -193,6 +200,7 @@ class ToolExecutor:
                 tool_call_id=tool_call_id,
             ),
             success=True,
+            duration_ms=elapsed,
         )
 
     async def execute_many(
