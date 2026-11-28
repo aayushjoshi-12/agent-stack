@@ -59,6 +59,16 @@ def test_ai_round_trip_preserves_tool_calls() -> None:
     assert restored.tool_calls == calls
 
 
+def test_thinking_blocks_are_not_stored_as_reply_text() -> None:
+    content: list[str | dict[str, Any]] = [
+        {"type": "thinking", "thinking": "hmm", "signature": "sig", "index": 0},
+        {"type": "reasoning", "reasoning": "hmm"},
+        {"type": "text", "text": "Hi", "index": 1},
+    ]
+    restored = _round_trip(AIMessage(content=content))
+    assert restored.content == "Hi"
+
+
 def test_tool_round_trip_preserves_tool_call_id() -> None:
     restored = _round_trip(ToolMessage(content="12 passed", tool_call_id="call-1"))
     assert isinstance(restored, ToolMessage)

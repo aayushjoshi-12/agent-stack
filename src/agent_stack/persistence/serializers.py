@@ -207,6 +207,8 @@ def _content_to_text(content: object) -> str:
                     parts.append(text)
                 elif part.get("type") == "image_url":
                     continue  # stored as a file, named in the record's data (P44)
+                elif part.get("type") in ("thinking", "redacted_thinking", "reasoning"):
+                    continue  # the step's reasoning is in the event log, not the reply
                 else:
                     parts.append(json.dumps(part, ensure_ascii=False, default=str))
             else:
