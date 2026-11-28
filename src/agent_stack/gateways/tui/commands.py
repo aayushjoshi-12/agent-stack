@@ -115,17 +115,18 @@ class CommandsMixin(App[None]):
         if not matches:
             popup.display = False
             return
+
+        def row(name: str, desc: str, kind: str) -> str:
+            # The tag sits beside the name and the description gets what is left of one line, so a
+            # long name (mcp__server__prompt) never wraps the row.
+            tag = "" if kind == "builtin" else f" ·{kind}"
+            room = max(12, 76 - len(name) - len(tag))
+            text = " ".join(desc.split())
+            text = text if len(text) <= room else text[: room - 1].rstrip() + "…"
+            return f"[bold $accent]/{name}[/][$foreground-muted]{tag}  {escape(text)}[/]"
+
         popup.clear_options()
-        popup.add_options(
-            [
-                Option(
-                    f"[bold $accent]/{name}[/]  [$foreground-muted]{escape(' '.join(desc.split())[:52])}"
-                    f"{'' if kind == 'builtin' else '  ·' + kind}[/]",
-                    id=name,
-                )
-                for name, desc, kind in matches[:30]
-            ]
-        )
+        popup.add_options([Option(row(*entry), id=entry[0]) for entry in matches[:30]])
         popup.highlighted = 0
         popup.display = True
 
