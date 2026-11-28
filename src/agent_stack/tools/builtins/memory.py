@@ -42,7 +42,7 @@ def persistent_memory_tools(store: MemoryStore) -> tuple[BaseTool, ...]:
     async def recall(query: str = "") -> str:
         """Look up remembered facts by keyword. An empty query lists everything remembered.
 
-        Every word of ``query`` must appear in a fact's key or value.
+        Facts matching any word of ``query`` come back, best match first.
         """
         ns = namespace()
         if ns is None:

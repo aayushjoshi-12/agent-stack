@@ -2,8 +2,8 @@
 
 The model decides what to keep with ``remember`` / ``forget``, or, with memory suggestions on
 (P53), the user keeps what a model suggested (``memory/suggestions.py``). There are no
-embeddings: recall is a case-insensitive keyword match over
-keys and values. A *namespace* isolates one owner's facts from another's.
+embeddings: recall is a ranked full-text match (SQLite FTS5, any word,
+porter-stemmed, BM25) over keys and values. A *namespace* isolates one owner's facts from another's.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from agent_stack.memory.models import MemoryItem
+from agent_stack.persistence.search import match_query
 from agent_stack.persistence.sqlite import SqliteDatabase
 
 __all__ = ["MemoryStore", "SqliteMemoryStore"]
@@ -33,12 +34,6 @@ class MemoryStore(Protocol):
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
-
-
-def _like(term: str) -> str:
-    """A LIKE pattern matching ``term`` literally (``%``, ``_`` and ``\\`` escaped)."""
-    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
 
 
 class SqliteMemoryStore:
@@ -70,17 +65,27 @@ class SqliteMemoryStore:
         return _row_to_item(rows[0]) if rows else None
 
     async def recall(self, namespace: str, query: str, limit: int = 10) -> list[MemoryItem]:
-        """Items whose key or value contains *every* word of ``query``, newest first.
+        """Items matching *any* word of ``query``, best match first (BM25).
 
-        An empty query lists the namespace (so ``recall("")`` means "what do you know?").
+        An empty query lists the namespace, newest first (so ``recall("")`` means "what do you
+        know?"). Words are stemmed, so "editors" finds "editor"; ``_`` in a key splits words.
         """
-        terms = query.split()
-        clause = " AND ".join("lower(key || ' ' || value) LIKE lower(?) ESCAPE '\\'" for _ in terms)
-        sql = "SELECT * FROM memory_items WHERE namespace = ?"
-        if clause:
-            sql += f" AND {clause}"
-        sql += " ORDER BY updated_at DESC, rowid DESC LIMIT ?"
-        rows = await self._db.query(sql, (namespace, *(_like(t) for t in terms), limit))
+        if not query.strip():
+            rows = await self._db.query(
+                "SELECT * FROM memory_items WHERE namespace = ? "
+                "ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+                (namespace, limit),
+            )
+            return [_row_to_item(row) for row in rows]
+        match = match_query(query)
+        if not match:
+            return []
+        rows = await self._db.query(
+            "SELECT m.* FROM memory_fts JOIN memory_items m ON m.rowid = memory_fts.rowid "
+            "WHERE memory_fts MATCH ? AND m.namespace = ? "
+            "ORDER BY bm25(memory_fts), m.updated_at DESC LIMIT ?",
+            (match, namespace, limit),
+        )
         return [_row_to_item(row) for row in rows]
 
     async def forget(self, namespace: str, key: str) -> bool:

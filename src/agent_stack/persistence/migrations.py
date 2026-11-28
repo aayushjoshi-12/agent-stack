@@ -104,6 +104,23 @@ CREATE TABLE IF NOT EXISTS memory_items (
     PRIMARY KEY (namespace, key)
 );
 
+-- Ranked recall over memory_items (any word, porter-stemmed, BM25); triggers keep it in sync.
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+    key, value, content = 'memory_items', content_rowid = 'rowid', tokenize = 'porter unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS memory_fts_ins AFTER INSERT ON memory_items BEGIN
+    INSERT INTO memory_fts (rowid, key, value) VALUES (new.rowid, new.key, new.value);
+END;
+CREATE TRIGGER IF NOT EXISTS memory_fts_del AFTER DELETE ON memory_items BEGIN
+    INSERT INTO memory_fts (memory_fts, rowid, key, value)
+    VALUES ('delete', old.rowid, old.key, old.value);
+END;
+CREATE TRIGGER IF NOT EXISTS memory_fts_upd AFTER UPDATE ON memory_items BEGIN
+    INSERT INTO memory_fts (memory_fts, rowid, key, value)
+    VALUES ('delete', old.rowid, old.key, old.value);
+    INSERT INTO memory_fts (rowid, key, value) VALUES (new.rowid, new.key, new.value);
+END;
+
 -- Facts a model proposed after a run (P53); only an accepted one is copied to memory_items.
 CREATE TABLE IF NOT EXISTS memory_suggestions (
     id         TEXT PRIMARY KEY,
@@ -161,7 +178,12 @@ CREATE INDEX IF NOT EXISTS idx_tool_executions_run ON tool_executions(run_id);
 
 def create_schema(conn: sqlite3.Connection) -> None:
     """Create every table/index if it does not already exist and commit."""
+    had_memory_fts = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'memory_fts'"
+    ).fetchone()
     conn.executescript(_SCHEMA)
+    if not had_memory_fts:  # facts stored before the index existed
+        conn.execute("INSERT INTO memory_fts (memory_fts) VALUES ('rebuild')")
     # Databases created before P30 lack the branch columns on `sessions`.
     columns = {row[1] for row in conn.execute("PRAGMA table_info(sessions)")}
     for name in ("branch_of", "branch_point_event_id"):

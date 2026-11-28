@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -40,26 +41,51 @@ async def test_facts_persist_across_sessions_and_restarts(tmp_path: Path) -> Non
     assert item is not None and item.value == "Haridwar"
 
 
-async def test_recall_matches_every_word_in_key_or_value_case_insensitively(
-    store: SqliteMemoryStore,
-) -> None:
+async def test_recall_matches_any_word_ranked_and_stemmed(store: SqliteMemoryStore) -> None:
     await store.remember("u1", "preferred_language", "Python with type hints")
     await store.remember("u1", "editor", "Neovim")
     await store.remember("u1", "deploy_target", "AWS EC2 over ssh")
 
     assert [i.key for i in await store.recall("u1", "python")] == ["preferred_language"]
     assert [i.key for i in await store.recall("u1", "TYPE hints")] == ["preferred_language"]
-    assert [i.key for i in await store.recall("u1", "ec2 ssh")] == ["deploy_target"]
-    assert await store.recall("u1", "python ec2") == []  # words must all match one fact
+    assert [i.key for i in await store.recall("u1", "Which editors do I use?")] == ["editor"]
+    assert [i.key for i in await store.recall("u1", "deploy")] == ["deploy_target"]  # key words
+    # Any word matches; the fact matching more of them ranks first.
+    keys = [i.key for i in await store.recall("u1", "ec2 ssh python")]
+    assert keys == ["deploy_target", "preferred_language"]
     assert await store.recall("u1", "nothing like this") == []
 
 
-async def test_recall_treats_wildcards_literally(store: SqliteMemoryStore) -> None:
-    await store.remember("u1", "discount", "50% off")
-    await store.remember("u1", "other", "unrelated")
+async def test_recall_reads_query_syntax_as_words(store: SqliteMemoryStore) -> None:
+    await store.remember("u1", "discount", "50% off NEAR the station")
 
-    assert [i.key for i in await store.recall("u1", "%")] == ["discount"]
-    assert [i.key for i in await store.recall("u1", "_")] == []  # '_' is not "any char"
+    assert [i.key for i in await store.recall("u1", 'NEAR "off')] == ["discount"]
+    assert await store.recall("u1", "% * :") == []  # no words, no FTS5 syntax error
+
+
+async def test_recall_follows_updates_and_deletes(store: SqliteMemoryStore) -> None:
+    await store.remember("u1", "editor", "helix")
+    await store.remember("u1", "editor", "neovim")
+
+    assert await store.recall("u1", "helix") == []
+    assert [i.value for i in await store.recall("u1", "neovim")] == ["neovim"]
+    await store.forget("u1", "editor")
+    assert await store.recall("u1", "neovim") == []
+
+
+async def test_facts_stored_before_the_index_are_recalled(tmp_path: Path) -> None:
+    path = tmp_path / "agent.db"
+    store = SqliteMemoryStore(SqliteDatabase(path))
+    await store.remember("u1", "login_shell", "fish")
+    with sqlite3.connect(path) as conn:  # a database from before the index existed
+        conn.executescript(
+            "DROP TRIGGER memory_fts_ins; DROP TRIGGER memory_fts_del; "
+            "DROP TRIGGER memory_fts_upd; DROP TABLE memory_fts;"
+        )
+
+    reopened = SqliteMemoryStore(SqliteDatabase(path))
+
+    assert [i.key for i in await reopened.recall("u1", "what shell")] == ["login_shell"]
 
 
 async def test_empty_recall_lists_newest_first_and_respects_limit(
