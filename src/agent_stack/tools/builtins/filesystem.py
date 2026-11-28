@@ -28,6 +28,7 @@ from agent_stack.core.workspace import WorkspacePolicy
 
 if TYPE_CHECKING:
     from agent_stack.context.instructions import InstructionsLoader
+    from agent_stack.context.rules import RulesLoader
 
 __all__ = ["MAX_FILE_BYTES", "MAX_GREP_SECONDS", "MAX_SEARCH_RESULTS", "filesystem_tools"]
 
@@ -281,45 +282,67 @@ async def _record_change(
 
 
 class _NestedNotes:
-    """Appends a subfolder's own ``AGENTS.md`` to the first read of a file inside it.
+    """Appends a subfolder's own ``AGENTS.md`` and the path's rules to a file tool's result.
 
-    The workspace root's instructions are already in the system prompt; instructions that
-    live deeper only apply to work in that folder, so they are shown when the agent first
-    reads something there (once per session), as Claude Code does.
+    The workspace root's instructions (and always-on rules) are already in the system prompt;
+    instructions that live deeper, and rules scoped by ``paths:``, only apply to work there, so
+    they are shown the first time the agent reads, writes or edits a matching file (once per
+    session each), as Claude Code does.
     """
 
-    def __init__(self, loader: InstructionsLoader, policy: WorkspacePolicy) -> None:
+    def __init__(
+        self,
+        loader: InstructionsLoader | None,
+        rules: RulesLoader | None,
+        policy: WorkspacePolicy,
+    ) -> None:
         self._loader = loader
+        self._rules = rules
         self._policy = policy
         self._shown: set[tuple[str, Path]] = set()
 
-    def after_read(self, path: str, text: str) -> str:
+    def after(self, path: str, text: str) -> str:
         context = current_run_context()
         session = context.session_id if context is not None else ""
+        root = self._policy.root
         target = self._policy.resolve(path)
         notes = []
-        for item in self._loader.between(self._policy.root, target.parent):
-            key = (session, item.path)
-            if key not in self._shown:
-                self._shown.add(key)
-                rel = item.path.relative_to(self._policy.root).as_posix()
-                notes.append(f"[Instructions for this folder ({rel})]\n{item.content}")
+        if self._loader is not None:
+            for item in self._loader.between(root, target.parent):
+                if self._first(session, item.path):
+                    rel = item.path.relative_to(root).as_posix()
+                    notes.append(f"[Instructions for this folder ({rel})]\n{item.content}")
+        if self._rules is not None and target.is_relative_to(root):
+            for rule in self._rules.matching(target.relative_to(root).as_posix()):
+                if self._first(session, root / rule.name):
+                    notes.append(f"[Rules for this path ({rule.name})]\n{rule.content}")
         return text if not notes else text + "\n\n" + "\n\n".join(notes)
+
+    def _first(self, session: str, path: Path) -> bool:
+        key = (session, path)
+        if key in self._shown:
+            return False
+        self._shown.add(key)
+        return True
 
 
 def filesystem_tools(
     policy: WorkspacePolicy,
     recorder: ChangeRecorder | None = None,
     nested_instructions: InstructionsLoader | None = None,
+    rules: RulesLoader | None = None,
 ) -> tuple[BaseTool, ...]:
     """Build the workspace-scoped filesystem tool set for ``policy``.
 
     With a ``recorder``, every successful ``write_file``/``edit_file`` is reported to it (inside a
     run) so a gateway can show what changed. Changes made by shell commands are not seen.
     With ``nested_instructions``, reading a file in a subfolder that has its own ``AGENTS.md``
-    shows that file too (once per session).
+    shows that file too (once per session). With ``rules``, reading, writing or editing a file
+    that a rule's ``paths:`` matches shows that rule (once per session).
     """
-    notes = _NestedNotes(nested_instructions, policy) if nested_instructions else None
+    notes = (
+        _NestedNotes(nested_instructions, rules, policy) if nested_instructions or rules else None
+    )
 
     @tool
     async def list_directory(path: str = ".") -> str:
@@ -343,7 +366,7 @@ def filesystem_tools(
         if path.lower().endswith(IMAGE_SUFFIXES):
             return _read_image(policy, path)
         text = _read_file(policy, path)
-        return notes.after_read(path, text) if notes is not None else text
+        return notes.after(path, text) if notes is not None else text
 
     @tool
     async def write_file(path: str, content: str) -> str:
@@ -357,7 +380,7 @@ def filesystem_tools(
         result = _write_file(policy, path, content)
         if recordable:
             await _record_change(recorder, policy, path, before, content)
-        return result
+        return notes.after(path, result) if notes is not None else result
 
     @tool
     async def edit_file(path: str, old: str, new: str) -> str:
@@ -374,7 +397,7 @@ def filesystem_tools(
             _, after = _text_before(policy, path)
             if after is not None:
                 await _record_change(recorder, policy, path, before, after)
-        return result
+        return notes.after(path, result) if notes is not None else result
 
     @tool
     async def search_files(pattern: str, path: str = ".") -> str:

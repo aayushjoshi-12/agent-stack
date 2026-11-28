@@ -13,6 +13,7 @@ from agent_stack.approval import AutoApprover, external_target
 from agent_stack.artifacts.local import LocalArtifactStore
 from agent_stack.context.composer import SystemPromptComposer
 from agent_stack.context.instructions import InstructionsLoader
+from agent_stack.context.rules import RulesLoader
 from agent_stack.core.agent import Agent, SubAgentSpec
 from agent_stack.core.approval import ApprovalBroker, ApprovalMode, ToolPolicy
 from agent_stack.core.context import ContextBuilder
@@ -202,7 +203,8 @@ def build_application(config: AppConfig | None = None) -> Application:
     artifacts = LocalArtifactStore(workspace / ".agent" / "artifacts")
     change_store = LocalChangeStore(db, workspace / ".agent" / "changes")
     instructions = InstructionsLoader(global_dir=resolved.home)
-    fs_tools = filesystem_tools(policy, change_store, nested_instructions=instructions)
+    rules = RulesLoader(workspace)  # `.claude/rules/`, `.agent/rules/` (P55)
+    fs_tools = filesystem_tools(policy, change_store, nested_instructions=instructions, rules=rules)
 
     # Context wiring (P16e): instructions + skill metadata + the memory index become
     # resident system parts, and a ContextBuilder bounds the message window. Discovery is
@@ -232,6 +234,7 @@ def build_application(config: AppConfig | None = None) -> Application:
         memory=memory,
         workspace_root=workspace,
         todos=todo_store,
+        rules=rules,
     )
     small = _title_model(resolved.small_model)
     memory_store = SqliteMemoryStore(db)

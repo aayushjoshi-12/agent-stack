@@ -23,7 +23,7 @@
 | `@imports` / per-package rules | **P16c** | 🟡 `@imports` implemented (relative, same directory tree, three levels); per-package permissions deferred | Monorepo per-package permissions — not needed yet |
 | `SKILL.md` discovery + progressive disclosure | **P16b** (`skills/`) | ✅ implemented | Roots `workspace/.agent/skills/`, `.agents/skills/`, `.claude/skills/`, repo `skills/`, repo `.claude/skills/` (local only), `AGENT_STACK_SKILLS_PATH` (e.g. `~/.claude/skills`), then the built-in `handoff`/`smoke-test`; the first root wins a name |
 | `MEMORY.md` index + topics | **P16d** | ✅ implemented | Progressive disclosure mirrors the skills system; on-disk shape feeds P21 |
-| Path-scoped rules (`.claude/rules/`) | — | ⬜ deferred | Would compose with the instructions loader; no forcing requirement yet |
+| Path-scoped rules (`.claude/rules/`) | **P55** (`context/rules.py`) | ✅ implemented | Also `.agent/rules/`; rules without `paths:` join the instructions block; a scoped rule is appended once per session to the read/write/edit result of a matching file; caps 32 KB/rule, 64 KB always-on. Not yet: user-level `~/.claude/rules/`, nested rules folders |
 | Automatic memory extraction | **P21** (persistent memory) | ⬜ deferred | P16d gives the *file* format; P21 gives the *store + tools* |
 
 ## P16d — Memory files (`MEMORY.md`) [implemented]

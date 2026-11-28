@@ -2331,6 +2331,41 @@ limit, `persistence/conversation.py` + `sqlite.py` + `core/session.py` (`run_id`
 
 ---
 
+## Phase 55 — Path-scoped rules (`.claude/rules/`) ✅
+
+**Goal.** Honor Claude Code's rules folder: a rule with `paths:` applies when the agent works
+with a matching file; a rule without `paths` applies always, like project instructions.
+
+**Deliverables**
+- `context/rules.py`: `RulesLoader(workspace)` reads every `*.md` under `.claude/rules/` and
+  `.agent/rules/` (recursive, name order, re-scanned per call, reads cached by mtime). YAML
+  frontmatter `paths:` is one glob or a list, relative to the workspace root: `**` crosses
+  folders, `*` and `?` stay in one, `{a,b}` alternation. A rule is capped at 32 KB (truncated),
+  the always-on rules at 64 KB together (the rest dropped); both logged. Malformed frontmatter:
+  logged, the rule skipped.
+- Always-on rules join the project instructions block of the system prompt, after the
+  `AGENTS.md` files, each labelled `[Rule (<path>)]`.
+- A scoped rule is appended to the result of `read_file`, `write_file` or `edit_file` on a
+  matching path, `[Rules for this path (<path>)]`, once per session per rule (the subfolder
+  `AGENTS.md` notes of P16c share the mechanism and now also show on write and edit).
+- `bootstrap.py` wires one loader into the composer and the filesystem tools. No runtime change.
+
+**Acceptance**
+- `tests/unit/test_rules.py`: glob dialect, both folders and nested rule files, string and list
+  `paths`, malformed and non-`.md` files skipped, caps, an edited rule re-read, always-on rules
+  in the instructions block (scoped ones not), a scoped rule shown on write, not again on read or
+  edit in the same session, again in a new session; non-matching paths untouched.
+- Smoke on a real cheap model (`tmp/smoke_tests/P55-rules-smoke.py`): the real app; an always-on
+  rule (end replies with a word) and a `src/**/*.py` rule (a header line). Asked to create
+  `src/greet.py`, the model's first write returned the rule, it rewrote the file with the header,
+  and the reply obeyed the always-on rule.
+
+**Built.** `context/rules.py`, `context/composer.py`, `tools/builtins/filesystem.py`
+(`_NestedNotes.after`), `app/bootstrap.py`, `docs/design/file-capabilities.md`. Tests:
+`tests/unit/test_rules.py`. Smoke: `tmp/smoke_tests/P55-rules-smoke.py`.
+
+---
+
 ---
 
 # Appendix A — Target file tree

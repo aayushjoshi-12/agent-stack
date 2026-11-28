@@ -3,7 +3,8 @@
 :class:`SystemPromptComposer` implements core's ``SystemPartsProvider``: it turns the
 file-based capability loaders into the ordered blocks the runtime puts in front of the
 conversation — base prompt, then project instructions (``AGENTS.md``), then skill
-metadata, then the ``MEMORY.md`` index (P16d). Instructions resolve from the confined
+metadata, then the ``MEMORY.md`` index (P16d). Rules without ``paths:`` (P55) join the
+instructions block. Instructions resolve from the confined
 workspace root, not the process CWD, so what a run sees is a function of its workspace.
 """
 
@@ -13,6 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from agent_stack.context.instructions import InstructionFile, InstructionsLoader
+from agent_stack.context.rules import Rule, RulesLoader
 from agent_stack.core.run_context import current_run_context
 from agent_stack.core.state import TodoStatus
 from agent_stack.memory import MemoryIndex
@@ -41,8 +43,10 @@ class SystemPromptComposer:
         memory: MemoryIndex,
         workspace_root: Path,
         todos: SqliteTodoStore | None = None,
+        rules: RulesLoader | None = None,
     ) -> None:
         self._todos = todos
+        self._rules = rules
         self._instructions = instructions
         self._skills = skills
         self._memory = memory
@@ -57,8 +61,9 @@ class SystemPromptComposer:
             parts.append(todo_block)  # right after the base prompt: small, and never cleared
 
         files = await self._instructions.load(self._workspace_root)
-        if files:
-            parts.append(_instructions_block(files))
+        rules = self._rules.always() if self._rules is not None else []
+        if files or rules:
+            parts.append(_instructions_block(files, rules))
 
         listing = self._skills.metadata_for_system_prompt()
         if listing:
@@ -82,9 +87,11 @@ class SystemPromptComposer:
         return f"{_TODOS_HEADER}\n\n" + "\n".join(lines)
 
 
-def _instructions_block(files: Sequence[InstructionFile]) -> str:
-    """Delimit the resolved instructions files (nearest-first) under one header."""
-    bodies = "\n\n".join(file.content for file in files)
+def _instructions_block(files: Sequence[InstructionFile], rules: Sequence[Rule]) -> str:
+    """The instructions files (nearest-first), then the always-on rules, under one header."""
+    bodies = "\n\n".join(
+        [file.content for file in files] + [f"[Rule ({r.name})]\n{r.content}" for r in rules]
+    )
     return f"{_INSTRUCTIONS_HEADER}\n\n{bodies}"
 
 

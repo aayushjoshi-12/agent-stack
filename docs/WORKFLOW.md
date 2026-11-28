@@ -155,6 +155,7 @@ A phase may start only when every phase it depends on has passed its acceptance 
 | P52 MCP lifecycle | P43 |
 | P53 Reviewable memory suggestions | P21, P24, P25, P34 |
 | P54 Side effects run at most once | P10, P51 |
+| P55 Path-scoped rules | P16c, P16e |
 
 ---
 
