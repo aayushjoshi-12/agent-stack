@@ -84,6 +84,8 @@ uv-native, skip-if-empty guarded >(a common pattern for optional tooling).
 | `make typecheck` | `mypy src` (strict) |
 | `make test` | `pytest -q tests` (exit 0 if nothing collected) |
 | `make check` | lint + typecheck + test — **the commit gate** |
+| `make visual` | web screenshots vs committed macOS baselines (P58; not in `check` or CI) |
+| `make visual-update` | rewrite those baselines (look at them before committing) |
 | `make run` | `python -m agent_stack` |
 | `make clean` | remove caches/build artifacts (never touches `tmp/`) |
 | `make plan PHASE=P09 TITLE=sqlite` | scaffold `tmp/plans/P09-sqlite.md` |
@@ -158,6 +160,7 @@ A phase may start only when every phase it depends on has passed its acceptance 
 | P55 Path-scoped rules | P16c, P16e |
 | P56 MCP resources and prompts | P43, P52 |
 | P57 Branch diff and merge | P30, P39, P31 |
+| P58 Web visual regression suite | P24, P45, P53 |
 
 ---
 

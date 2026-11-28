@@ -1,5 +1,5 @@
 .PHONY: help install install-tool lint fmt typecheck test web check run clean \
-        plan handoff smoke tree
+        visual visual-update plan handoff smoke tree
 
 .DEFAULT_GOAL := help
 
@@ -67,6 +67,14 @@ check: ## the commit gate: Python lint, typecheck, tests and the web checks, con
 	 ($(MAKE) --no-print-directory web) & P4=$$!; \
 	 wait $$P1; R1=$$?; wait $$P2; R2=$$?; wait $$P3; R3=$$?; wait $$P4; R4=$$?; \
 	 exit $$((R1 | R2 | R3 | R4))
+
+# Visual regression (P58): the real API over a scripted model + the built web app, in Chromium.
+# Baselines are macOS (`-darwin.png`); not part of `check` or CI (see docs/TEST_PLAN.md).
+visual: ## web screenshots against the committed baselines (builds web/ first)
+	cd web && npm run --silent build >/dev/null && npx playwright test
+
+visual-update: ## rewrite the web screenshot baselines (then look at them before committing)
+	cd web && npm run --silent build >/dev/null && npx playwright test --update-snapshots
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 

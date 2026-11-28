@@ -2469,6 +2469,52 @@ bring another branch's work into the current one, so the agent knows what was tr
 
 ---
 
+## Phase 58 — Web visual regression suite ✅
+
+**Goal.** Catch unintended visual change in the web UI with screenshots compared against
+committed baselines, run on the real API and the real built web app with no model provider,
+network or credentials.
+
+**Deliverables**
+- `tests/visual/serve.py`: `build_application` wires the real app (stores, tools, approvals,
+  memory suggestions, the FastAPI gateway) in a fresh temp workspace with a seeded `notes.md`;
+  only `build_model` is replaced by `ScriptedModel`, a real `BaseChatModel` that answers by
+  keyword in the latest user message (markdown, edit, approve, hold, remember) and by step (tool
+  results since it), answers the memory-suggestion prompt through LangChain's own structured
+  output parsing, and prices every reply the same so the cost chip is fixed. Fixed token and
+  ports (API 8858, UI 3058). No small model, so titles are the first message.
+- `web/playwright.config.ts` + `web/visual/ui.spec.ts` (`@playwright/test` 1.65.0, the Python
+  package's version, so both use the one installed Chromium). Playwright's `webServer` starts the
+  API and `next start`. One worker, no retries; after each test every chat is deleted and every
+  pending memory suggestion rejected. 1280x820 at scale 1, en-US, UTC; animations disabled, caret
+  hidden, fonts are next/font (self-hosted at build) and awaited; the sidebar's times (the
+  server's clock) are masked. Tolerance: `maxDiffPixelRatio` 0.002, per-pixel threshold 0.2.
+- States: empty chat; a finished reply with a heading, list, table, code block and quote; tool
+  calls (read and edit) and the Files changed diff; a pending approval; a queued message with an
+  image thumbnail while a run works; the memory suggestions panel; the cost chip; dark theme;
+  390 px phone width. Baselines in `web/visual/ui.spec.ts-snapshots/*-darwin.png`.
+- `make visual` (build web/, compare) and `make visual-update` (build, rewrite baselines).
+- Why `@playwright/test` and not pytest-playwright: `toHaveScreenshot` is the comparer
+  (tolerance, animation freeze, caret, diff images, `--update-snapshots`); the Python package has
+  none, so it would mean writing one. The Python side is only the server.
+- Not in `make check` and not in CI: the baselines are macOS renders (Linux rasterises fonts
+  differently, and no Linux baselines were made: the Docker daemon was not running), the fixed
+  ports collide when several worktrees gate at once, and any intended web change would fail every
+  gate until the baselines are regenerated. Run it after web changes; regenerate with
+  `make visual-update` and look at the images before committing them.
+
+**Acceptance**
+- Five consecutive runs green (about 6 s of tests, 8 s with the cached build).
+- A deliberate change (`.btn` horizontal padding 1rem to 1.1rem in `globals.css`) failed all nine
+  tests (0.5 to 1 % of pixels); reverted, green again.
+- The baselines were looked at by hand: each shows the state it names.
+
+**Built.** `tests/visual/serve.py`, `web/playwright.config.ts`, `web/visual/ui.spec.ts`,
+`web/visual/fixtures/swatch.png`, `web/visual/ui.spec.ts-snapshots/`, `web/package.json`
+(`@playwright/test`), `web/.gitignore`, `Makefile`.
+
+---
+
 ---
 
 # Appendix A — Target file tree

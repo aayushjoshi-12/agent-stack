@@ -31,6 +31,8 @@ make install    # uv sync + npm ci in web/
 make check      # the commit gate: Python ruff + mypy + pytest, web Biome + tsc + tests
 make fmt        # ruff import-sort + format, Biome format + safe fixes in web/
 make run        # python -m agent_stack
+make visual     # web screenshots vs committed baselines (macOS; not in check or CI)
+make visual-update  # rewrite them after an intended web change; look before committing
 ```
 
 ## Conventions
