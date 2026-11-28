@@ -146,3 +146,28 @@ async def test_merging_a_branch_again_brings_only_what_it_did_since(tmp_path: Pa
 
     assert "add d" in note and "1 more turn(s) since it was last merged" in note
     assert "add c" not in note and "c.txt" not in note and "d.txt (created" in note
+
+
+async def test_a_subagents_edits_on_a_branch_are_in_its_side_of_the_diff(tmp_path: Path) -> None:
+    from agent_stack.core.events import AgentEvent
+
+    w, branch, _ = await _diverged(tmp_path)
+    log, store = w.app.event_log, w.app.change_store
+    assert log is not None and store is not None
+    parent = (await w.app.replay(session_id=branch))[-1].run_id
+    child = AgentEvent.create(
+        EventType.RUN_STARTED,
+        run_id="coder-run",
+        session_id=f"{branch}::coder::ab12",
+        sequence=0,
+        parent_run_id=parent,
+    )
+    await log.append([child])
+    await store.record(
+        session_id=child.session_id, run_id="coder-run", path="sub.py", before=None, after="x\n"
+    )
+
+    diff = await w.app.timeline.diff("s1", branch)
+
+    assert [f.path for f in diff.theirs.files] == ["c.txt", "sub.py"]
+    assert [f.path for f in diff.ours.files] == ["b.txt"]
