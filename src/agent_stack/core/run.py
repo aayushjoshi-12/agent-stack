@@ -24,7 +24,13 @@ from agent_stack.core.errors import RunCancelled, error_text
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.images import Image
-from agent_stack.core.run_context import RunContext, RunView, SubagentRun, run_context
+from agent_stack.core.run_context import (
+    RunContext,
+    RunView,
+    SubagentRun,
+    current_run_context,
+    run_context,
+)
 from agent_stack.core.runtime import AgentRuntime
 
 if TYPE_CHECKING:
@@ -89,6 +95,8 @@ class RunRequest:
     notes: str | None = None
     #: Images attached to ``message`` (P44); the model sees them before the text.
     images: tuple[Image, ...] = ()
+    #: A subagent's top-level user request (its ``message`` is the parent model's task).
+    request: str | None = None
 
 
 @dataclass
@@ -249,6 +257,7 @@ class RunManager:
                 parent_run_id=request.parent_run_id,
                 agent=runtime.agent,
                 services=self,
+                request=request.request or request.message,
             )
             with run_context(context):
                 result = await runtime.run(
@@ -439,12 +448,14 @@ class RunManager:
         # The child's id starts with the chat's, so its stored conversation sits inside it.
         parent = await self._run_store.get(parent_run_id)
         prefix = parent.session_id if parent is not None else parent_run_id
+        ctx = current_run_context()  # the parent's, as delegate runs inside it
         request = RunRequest(
             session_id=f"{prefix}::{agent.name}::{uuid4().hex}",
             user_id=user_id,
             message=message,
             parent_run_id=parent_run_id,
             depth=depth,
+            request=ctx.request if ctx is not None and ctx.run_id == parent_run_id else None,
         )
         handle = await self._start(request, child_runtime)
         return SubagentRun(run_id=handle.run_id, result=handle.result())

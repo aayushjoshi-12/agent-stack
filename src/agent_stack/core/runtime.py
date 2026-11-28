@@ -583,7 +583,11 @@ class AgentRuntime:
                         ):
                             advice = await self._advise(
                                 gated,
-                                request=_request_text(new_messages),
+                                request=(
+                                    run_ctx.request[:2000]
+                                    if parent_run_id and run_ctx and run_ctx.request
+                                    else _request_text(new_messages)
+                                ),
                                 run_id=run_id,
                                 session_id=session_id,
                                 parent_run_id=parent_run_id,

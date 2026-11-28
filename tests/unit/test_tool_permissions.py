@@ -10,7 +10,7 @@ import pytest
 from agent_stack.app.bootstrap import build_application
 from agent_stack.app.config import AppConfig
 from agent_stack.core.agent import Agent, SubAgentSpec
-from agent_stack.core.approval import ApprovalBroker, ToolPolicy
+from agent_stack.core.approval import Advice, ApprovalBroker, ApprovalMode, ToolPolicy, Verdict
 from agent_stack.core.event_bus import InMemoryEventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.run import RunManager, RunRequest
@@ -253,6 +253,58 @@ async def test_a_subagent_write_goes_through_the_parents_approval(approve: bool)
     assert any(e.type is EventType.APPROVAL_RESOLVED for e in stream)
     assert created[0].tool_policy.needs_approval("write", {})
     assert write.runs == (1 if approve else 0)
+
+
+async def test_auto_mode_judges_a_subagents_call_by_the_users_request() -> None:
+    class Recording:
+        def __init__(self) -> None:
+            self.requests: list[str | None] = []
+
+        async def advise(self, tool: str, args: Any, *, request: str | None) -> Advice:
+            self.requests.append(request)
+            return Advice(Verdict.ALLOW, "fine")
+
+    advisor = Recording()
+    write = CountingTool("write")
+    store, bus = InMemorySessionStore(), InMemoryEventBus()
+    coder = Agent(name="coder", model="m", tools=(write,))  # type: ignore[arg-type]
+    parent = Agent(
+        name="assistant",
+        model="m",
+        tools=(delegate, write),  # type: ignore[arg-type]
+        subagents=(SubAgentSpec("coder", "writes", coder),),
+        tool_policy=ToolPolicy(frozenset({"write"})),
+    )
+
+    def runtime(agent: Agent, model: Any) -> AgentRuntime:
+        return AgentRuntime(
+            agent=agent,
+            model=model,
+            tool_executor=ToolExecutor(ToolRegistry(list(agent.tools))),
+            session_store=store,
+            event_bus=bus,
+            approvals=ApprovalBroker(),
+            advisor=advisor,
+            approval_mode=ApprovalMode("auto"),
+        )
+
+    class Factory:
+        def create(self, agent: Agent) -> AgentRuntime:
+            return runtime(agent, FakeChatModel([ai(tool_calls=[call("write")]), ai("ok")]))
+
+    task = {"agent_name": "coder", "task": "parent model's words"}
+    manager = RunManager(
+        runtime=runtime(
+            parent, FakeChatModel([ai(tool_calls=[call("delegate", task)]), ai("done")])
+        ),
+        run_store=InMemoryRunStore(),
+        event_bus=bus,
+        agent_factory=Factory(),
+    )
+    handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="fix the bug"))
+    assert (await handle.result()).content == "done"
+    assert write.runs == 1
+    assert advisor.requests == ["fix the bug"]
 
 
 def test_coder_is_registered_within_the_parents_tools(
