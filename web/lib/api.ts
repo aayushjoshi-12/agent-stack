@@ -9,6 +9,8 @@ export type HistoryRow = {
   result: string | null;
   /** A user message's images: stored names, fetched with `api.image`. */
   images?: string[];
+  /** The names the user knew those images by, in the same order. */
+  image_names?: string[];
   /** The run that wrote it ("" for older lines). */
   run_id?: string;
 };

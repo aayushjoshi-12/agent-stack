@@ -350,7 +350,7 @@ class AgentRuntime:
         stored_version = session.version
 
         history = answer_dangling_calls(await self._session_store.get_messages(session_id))
-        new_messages: list[BaseMessage] = [HumanMessage(content=_user_content(message, images))]
+        new_messages: list[BaseMessage] = [_user_message(message, images)]
         flushed = 0  # new_messages[:flushed] are already in the transcript
 
         async def flush() -> None:
@@ -1414,14 +1414,18 @@ def _request_text(messages: Sequence[BaseMessage]) -> str | None:
 _NO_VISION = " (not shown: this model does not accept images; switch to one that does with /model)"
 
 
-def _user_content(message: str, images: Sequence[Image]) -> str | list[str | dict[str, Any]]:
-    """A user turn: plain text, or the images first and then the text (as stored and replayed)."""
+def _user_message(message: str, images: Sequence[Image]) -> HumanMessage:
+    """A user turn: plain text, or the images first and then the text (as stored and replayed).
+
+    The images' original names ride in ``additional_kwargs`` (no provider sends that for a user
+    message) so the transcript can show them instead of the content hash.
+    """
     if not images:
-        return message
+        return HumanMessage(content=message)
     blocks: list[str | dict[str, Any]] = [image_block(i.data, i.mime) for i in images]
     if message:
         blocks.append({"type": "text", "text": message})
-    return blocks
+    return HumanMessage(content=blocks, additional_kwargs={"image_names": [i.name for i in images]})
 
 
 def _rejected_result(

@@ -245,6 +245,7 @@ export function AssistantBubble({
 export function UserBubble({
   text,
   images = [],
+  names = [],
   queued = false,
   onEdit,
   onCancel,
@@ -254,6 +255,8 @@ export function UserBubble({
   text: string;
   /** Image URLs (object URLs) shown as thumbnails above the text. */
   images?: string[];
+  /** The images' file names, in the same order (shown under each thumbnail). */
+  names?: string[];
   queued?: boolean;
   /** A queued message only: take it back into the composer / drop it. */
   onEdit?: () => void;
@@ -295,12 +298,13 @@ export function UserBubble({
       {images.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {images.map((src, i) => (
-            <a key={src} href={src} target="_blank" rel="noreferrer">
+            <a key={src} href={src} target="_blank" rel="noreferrer" className="flex max-w-full flex-col gap-1">
               <img
                 src={src}
-                alt={`attachment ${i + 1}`}
+                alt={names[i] ?? `attachment ${i + 1}`}
                 className="max-h-40 max-w-full border-2 border-line bg-surface object-contain"
               />
+              {names[i] && <span className="code max-w-40 truncate text-xs">{names[i]}</span>}
             </a>
           ))}
         </div>

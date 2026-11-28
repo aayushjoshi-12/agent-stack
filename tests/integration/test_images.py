@@ -77,7 +77,10 @@ async def test_an_image_reaches_the_model_and_is_stored_by_reference(tmp_path: P
     jsonl = (folder / "transcript.jsonl").read_text()
     assert B64[:40] not in jsonl and "base64" not in jsonl
     first = json.loads(jsonl.splitlines()[0])
-    assert first["content"] == "what is this?" and first["data"] == {"images": [name]}
+    assert first["content"] == "what is this?" and first["data"] == {
+        "images": [name],
+        "image_names": ["shot.png"],
+    }
     assert f"[image: {name}]" in (folder / "transcript.md").read_text()
 
 
@@ -94,6 +97,12 @@ async def test_the_image_is_replayed_after_a_restart(tmp_path: Path) -> None:
     await _send(application, session, "and the colour again?")
     second = model.calls[1]
     assert [_images_in(m.content) for m in second if isinstance(m, HumanMessage)] == [[RED], []]
+
+    # the original name survives the restart: reopened history shows it, not the hash
+    reopened = _application(tmp_path, FakeChatModel([]))
+    (item, *_) = await reopened.session_history(session)
+    assert item.images == (block_name(image_block(RED, "image/png")),)
+    assert item.image_names == ("shot.png",)
 
 
 async def test_export_search_and_event_log_see_a_placeholder(tmp_path: Path) -> None:
@@ -187,6 +196,7 @@ async def test_web_upload_history_and_image_route(tmp_path: Path) -> None:
         history = (await client.get(f"/sessions/{session}", headers=HEADERS)).json()
         assert history["title"] == "shot.png"
         assert history["history"][0]["images"] == [name]
+        assert history["history"][0]["image_names"] == ["shot.png"]
 
         got = await client.get(f"/sessions/{session}/images/{name}", headers=HEADERS)
         assert got.status_code == 200 and got.content == RED

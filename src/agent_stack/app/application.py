@@ -790,7 +790,14 @@ def _history_items(
     if isinstance(message, HumanMessage):
         text = _SKILL_BLOCK_RE.sub("", _text_of(message))  # a skill's body is not chat
         images = _image_names(message.content)
-        return [HistoryItem("user", text, images=images)] if text.strip() or images else []
+        names = message.additional_kwargs.get("image_names")
+        shown = (
+            tuple(map(str, names))
+            if isinstance(names, list) and len(names) == len(images)
+            else images
+        )
+        item = HistoryItem("user", text, images=images, image_names=shown)
+        return [item] if text.strip() or images else []
     if isinstance(message, SystemMessage) and _text_of(message).startswith(COMPACTION_HEADER):
         # a saved compaction (P31): the summary the model continued from, without its file copies
         summary = _text_of(message).split(FILES_HEADER)[0][len(COMPACTION_HEADER) :].strip()

@@ -66,7 +66,7 @@ def message_to_record(
             run_id=run_id,
             kind="human",
             content=_content_to_text(msg.content),
-            data=_image_refs(msg.content),
+            data=_image_refs(msg.content, msg.additional_kwargs.get("image_names")),
         )
     if isinstance(msg, AIMessage):
         return MessageRecord(
@@ -104,7 +104,9 @@ def record_to_message(record: MessageRecord) -> BaseMessage:
     ``event`` records are not messages; converting one is a programming error.
     """
     if record.kind == "human":
-        return HumanMessage(content=record.content)
+        names = record.data.get("image_names")
+        extra = {"image_names": list(names)} if isinstance(names, list) else {}
+        return HumanMessage(content=record.content, additional_kwargs=extra)
     if record.kind == "ai":
         tool_calls = cast("list[ToolCall]", [dict(tc) for tc in record.tool_calls])
         return AIMessage(content=record.content, tool_calls=tool_calls)
@@ -127,11 +129,16 @@ def record_text(record: MessageRecord) -> str:
     return "\n".join([record.content, *marks] if record.content else marks)
 
 
-def _image_refs(content: object) -> dict[str, Any]:
+def _image_refs(content: object, names: object = None) -> dict[str, Any]:
+    """``images``: the stored file names; ``image_names``: the names the user knew them by."""
     if not isinstance(content, list):
         return {}
     images = [name for part in content if (name := block_name(part))]
-    return {"images": images} if images else {}
+    if not images:
+        return {}
+    if isinstance(names, list) and len(names) == len(images):
+        return {"images": images, "image_names": [str(n) for n in names]}
+    return {"images": images}
 
 
 def record_to_json(record: MessageRecord) -> str:

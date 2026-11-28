@@ -87,7 +87,7 @@ export default function Page() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
-  const [pendingUser, setPendingUser] = useState<{ text: string; images: string[] } | null>(null);
+  const [pendingUser, setPendingUser] = useState<{ text: string; images: string[]; names: string[] } | null>(null);
   /** Messages sent while the run worked that the model has not read yet. */
   const [queued, setQueued] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -454,7 +454,7 @@ export default function Page() {
           setHistory([]);
         }
         setForkable(null);
-        setPendingUser({ text, images: images.map((i) => i.url) });
+        setPendingUser({ text, images: images.map((i) => i.url), names: images.map((i) => i.name) });
         const { run_id } = await api.send(
           conn,
           id,
@@ -817,11 +817,15 @@ export default function Page() {
             {history.length === 0 && !pendingUser && live.state.items.length === 0 && <EmptyState />}
             {history.map((row, i) => {
               const turn = running ? undefined : targets.get(i);
+              const shown = (row.images ?? [])
+                .map((name, k) => ({ src: stored[name] ?? "", name: row.image_names?.[k] ?? name }))
+                .filter((image) => image.src);
               return row.kind === "user" ? (
                 <div key={`h${i}`}>
                   <UserBubble
                     text={row.text}
-                    images={row.images?.map((name) => stored[name] ?? "").filter(Boolean)}
+                    images={shown.map((image) => image.src)}
+                    names={shown.map((image) => image.name)}
                     onRewind={turn && (() => setPicking(picking === i ? null : i))}
                     rewinding={picking === i}
                   />
@@ -885,7 +889,9 @@ export default function Page() {
                 </div>
               );
             })}
-            {pendingUser && <UserBubble text={pendingUser.text} images={pendingUser.images} />}
+            {pendingUser && (
+              <UserBubble text={pendingUser.text} images={pendingUser.images} names={pendingUser.names} />
+            )}
             {live.state.items.map((item) => {
               // a subagent's own work shows in its panel, not in the conversation
               if (item.depth > 0) return null;
