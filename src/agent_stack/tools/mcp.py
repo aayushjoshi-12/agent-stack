@@ -9,8 +9,10 @@ default 30) bounds its start. Values may use ``${VAR}``.
 Each server is held open by its own task (the SDK's scopes must be entered and left in one task).
 A server that cannot start or list its tools is logged and reported, never fatal. Its tools are
 ``mcp__<server>__<tool>``. A server whose connection is lost is restarted on the next call to one
-of its tools (at most :data:`MAX_RESTARTS` times); ``notifications/tools/list_changed`` re-lists
-its tools and hands the new set to the ``on_change`` callback.
+of its tools (at most :data:`MAX_RESTARTS` times in a row: a successful call refills the budget,
+so a server that crashes now and then is kept, one that crashes on every call is given up);
+``notifications/tools/list_changed`` re-lists its tools and hands the new set to the
+``on_change`` callback.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ __all__ = ["McpManager", "McpServerConfig", "McpServerStatus", "load_mcp_config"
 _LOG = logging.getLogger(__name__)
 #: How long one server may take to start and list its tools before it is reported as failed.
 START_TIMEOUT_SECONDS = 30.0
-#: How often one server is restarted after losing its connection before it is given up.
+#: How often in a row one server is restarted without a successful call before it is given up.
 MAX_RESTARTS = 3
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -309,8 +311,8 @@ class McpManager:
             if held.client is None:
                 if held.restarts >= MAX_RESTARTS:
                     raise RuntimeError(
-                        f"MCP server {name!r} stopped and was restarted {MAX_RESTARTS} times; "
-                        "it is not restarted again"
+                        f"MCP server {name!r} stopped and was restarted {MAX_RESTARTS} times "
+                        "in a row; it is not restarted again"
                     )
                 held.restarts += 1
                 await self._stop_one(held)  # a holder left from a lost connection
@@ -321,7 +323,7 @@ class McpManager:
                     )
             client = held.client
         try:
-            return await client.call_tool(tool, arguments)
+            result = await client.call_tool(tool, arguments)
         except MCPError as exc:
             if exc.code != CONNECTION_CLOSED:
                 raise
@@ -329,6 +331,8 @@ class McpManager:
             raise RuntimeError(
                 f"MCP server {name!r} stopped ({exc}); it is restarted on the next call"
             ) from exc
+        held.restarts = 0  # it answered: a later crash gets the full budget again
+        return result
 
     async def _stop_one(self, held: _Held) -> None:
         held.stopping, held.client = True, None

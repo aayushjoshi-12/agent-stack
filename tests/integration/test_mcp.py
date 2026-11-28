@@ -29,8 +29,12 @@ pytestmark = pytest.mark.integration
 
 SERVER = """\
 import os
+import sys
 
 from mcp.server.mcpserver import Context, MCPServer
+
+if os.path.exists(os.path.join(os.path.dirname(__file__), "crash")):
+    sys.exit(1)  # a test's crash loop: the server dies on every start
 
 server = MCPServer("test")
 
@@ -243,6 +247,47 @@ async def test_restarts_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), signal.SIGKILL)
         with pytest.raises(RuntimeError, match="restarted on the next call"):
             await _tool(app, "mcp__test__pid").ainvoke({})
+        with pytest.raises(RuntimeError, match="not restarted again"):
+            await _tool(app, "mcp__test__pid").ainvoke({})
+    finally:
+        await app.drain_background()
+
+
+async def test_a_server_that_crashes_now_and_then_keeps_being_restarted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent_stack.tools import mcp as mcp_module
+
+    monkeypatch.setattr(mcp_module, "MAX_RESTARTS", 1)
+    app = _app(tmp_path, {"test": _server(tmp_path, trusted=True)})
+    try:
+        await app.start_mcp()
+        for _ in range(3):  # three restarts in all, each followed by a successful call
+            os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), signal.SIGKILL)
+            with pytest.raises(RuntimeError, match="restarted on the next call"):
+                await _tool(app, "mcp__test__add").ainvoke({"a": 1, "b": 2})
+            assert await _tool(app, "mcp__test__add").ainvoke({"a": 1, "b": 2}) == "sum=3"
+    finally:
+        await app.drain_background()
+
+
+async def test_a_crash_looping_server_is_still_given_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agent_stack.tools import mcp as mcp_module
+
+    monkeypatch.setattr(mcp_module, "MAX_RESTARTS", 2)
+    app = _app(tmp_path, {"test": _server(tmp_path, trusted=True)})
+    try:
+        await app.start_mcp()
+        pid = int(await _tool(app, "mcp__test__pid").ainvoke({}))
+        (tmp_path / "crash").touch()  # from now on the server dies as it starts
+        os.kill(pid, signal.SIGKILL)
+        with pytest.raises(RuntimeError, match="restarted on the next call"):
+            await _tool(app, "mcp__test__pid").ainvoke({})
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="could not be restarted"):
+                await _tool(app, "mcp__test__pid").ainvoke({})
         with pytest.raises(RuntimeError, match="not restarted again"):
             await _tool(app, "mcp__test__pid").ainvoke({})
     finally:
