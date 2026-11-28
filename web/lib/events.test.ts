@@ -169,6 +169,22 @@ test("an auto-compaction shows as a notice, a subagent's does not", () => {
   assert.match(notes[0]?.text ?? "", /31 messages summarised/);
 });
 
+test("a queued message the model read shows with its images' names", () => {
+  const s = play([
+    ev("run.started"),
+    ev("input.received", { text: "and this", images: ["late.png"] }),
+    ev("input.received", { text: "plain" }),
+  ]);
+  const users = s.items.filter((i) => i.kind === "user");
+  assert.deepEqual(
+    users.map((u) => [u.text, u.images]),
+    [
+      ["and this", ["late.png"]],
+      ["plain", undefined],
+    ],
+  );
+});
+
 test("a model retry shows its line as a notice, a subagent's does not", () => {
   const s = play([
     ev("run.started"),

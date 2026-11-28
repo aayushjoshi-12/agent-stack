@@ -3,6 +3,7 @@ human-readable view (transcript.md, export, search, event log) sees a placeholde
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import struct
@@ -205,3 +206,43 @@ async def test_web_upload_history_and_image_route(tmp_path: Path) -> None:
             missing = await client.get(f"/sessions/{session}/images/{wrong}", headers=HEADERS)
             assert missing.status_code == 404
         assert (await client.get(f"/sessions/{session}/images/{name}")).status_code == 401
+
+
+async def test_an_image_queued_during_a_run_reaches_the_model(tmp_path: Path) -> None:
+    class Gated(FakeChatModel):
+        def __init__(self) -> None:
+            super().__init__([ai("working"), ai("I see it")])
+            self.started = asyncio.Event()
+            self.go = asyncio.Event()
+
+        async def ainvoke(self, messages: Any, **kwargs: Any) -> Any:
+            self.started.set()
+            await self.go.wait()
+            return await super().ainvoke(messages)
+
+    model = Gated()
+    application = _application(tmp_path, model)
+    async for client in _client(application):
+        session = (await client.post("/sessions", headers=HEADERS)).json()["id"]
+        sent = await client.post(
+            f"/sessions/{session}/messages", headers=HEADERS, json={"text": "go"}
+        )
+        run = sent.json()["run_id"]
+        await model.started.wait()
+        empty = await client.post(f"/runs/{run}/input", headers=HEADERS, json={"text": " "})
+        assert empty.status_code == 422
+        queued = await client.post(
+            f"/runs/{run}/input",
+            headers=HEADERS,
+            json={"text": "and this", "images": [{"name": "late.png", "data": B64}]},
+        )
+        assert queued.json() == {"accepted": True}
+        model.go.set()
+        body = (await client.get(f"/runs/{run}/events", headers=HEADERS)).text
+
+        last = [m for m in model.calls[-1] if isinstance(m, HumanMessage)][-1]
+        assert _images_in(last.content) == [RED]
+        assert '"images": ["late.png"]' in body and B64[:40] not in body  # input.received
+        history = (await client.get(f"/sessions/{session}", headers=HEADERS)).json()["history"]
+        row = next(r for r in history if r["text"] == "and this")
+        assert row["image_names"] == ["late.png"]

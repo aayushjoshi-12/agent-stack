@@ -287,10 +287,12 @@ class CommandsMixin(App[None]):
         command = bool(_COMMAND_RE.match(text.strip()))
         rest, paths = image_paths(text)
         if self.tab.running and not command:
-            if paths:  # a queued message is text only
-                self.notify("Images go with a new message: send it when the run finishes.")
+            try:
+                queued_images = load_images(paths)
+            except (OSError, ValueError) as exc:
+                self.notify(str(exc), severity="error")
                 return
-            await self._queue_input(text)
+            await self._queue_input(rest if paths else text, queued_images)
             return
         prompt = self.query_one("#prompt", PromptArea)
         if command and text.strip()[1:].split()[0].lower() in self._builtins():
@@ -339,14 +341,14 @@ class CommandsMixin(App[None]):
             text = f"Delegate this task to the `{name}` subagent: {task}"
         await self._start_run(tab, text, images)
 
-    async def _queue_input(self, text: str) -> None:
+    async def _queue_input(self, text: str, images: tuple[Image, ...] = ()) -> None:
         """Send a message into the working run; the model reads it before its next step."""
         tab = self.tab
-        if not await self.application.send_input(tab.run_id or "", text):
+        if not await self.application.send_input(tab.run_id or "", text, images):
             self.notify("The run had just finished. Press enter to send it.", severity="warning")
             return
         self.query_one("#prompt", PromptArea).clear_text()
-        bubble = UserMessage(text, queued=True)
+        bubble = UserMessage(text, queued=True, images=[image.name for image in images])
         tab.queued.append(bubble)
         tab.mount(bubble)
 

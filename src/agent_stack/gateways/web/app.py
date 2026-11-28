@@ -41,6 +41,7 @@ from agent_stack.core.errors import (
     PersistenceError,
 )
 from agent_stack.core.events import AgentEvent, EventType
+from agent_stack.core.images import Image
 from agent_stack.core.run import Run
 from agent_stack.gateways.base import (
     HistoryItem,
@@ -187,6 +188,19 @@ def _event_json(event: AgentEvent) -> dict[str, Any]:
         "parent_run_id": event.parent_run_id,
         "data": dict(event.data),
     }
+
+
+def _images(body: SendBody) -> tuple[Image, ...]:
+    """The message's images, decoded and checked (400); a message with nothing in it is 422."""
+    try:
+        images = tuple(
+            make_image(base64.b64decode(i.data, validate=True), i.name) for i in body.images
+        )
+    except ValueError as exc:  # binascii.Error is one too
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+    if not body.text.strip() and not images:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the message is empty")
+    return images
 
 
 def _history_json(item: HistoryItem) -> dict[str, Any]:
@@ -604,14 +618,7 @@ def create_app(
     @api.post("/sessions/{session_id}/messages", dependencies=spend, status_code=202)
     async def send(session_id: str, body: SendBody) -> dict[str, str]:
         await owned_session(session_id)
-        try:
-            images = tuple(
-                make_image(base64.b64decode(i.data, validate=True), i.name) for i in body.images
-            )
-        except ValueError as exc:  # binascii.Error is one too
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
-        if not body.text.strip() and not images:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "the message is empty")
+        images = _images(body)
         await application.set_session_title(
             session_id, body.text.strip()[:80] or images[0].name
         )  # first message only
@@ -653,10 +660,12 @@ def create_app(
         }
 
     @api.post("/runs/{run_id}/input", dependencies=spend)
-    async def send_input(run_id: str, body: MessageBody) -> dict[str, bool]:
-        """Queue a message into a working run; ``accepted`` is false once it has finished."""
+    async def send_input(run_id: str, body: SendBody) -> dict[str, bool]:
+        """Queue a message (text, images or both) into a working run; ``accepted`` is false
+        once it has finished."""
         await owned_run(run_id)
-        return {"accepted": await application.send_input(run_id, body.text)}
+        images = _images(body)
+        return {"accepted": await application.send_input(run_id, body.text, images)}
 
     @api.post("/runs/{run_id}/input/withdraw", dependencies=auth)
     async def withdraw_input(run_id: str, body: MessageBody) -> dict[str, bool]:

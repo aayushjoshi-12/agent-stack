@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -23,7 +23,7 @@ from agent_stack.core.cancellation import CancellationToken
 from agent_stack.core.errors import RunCancelled, error_text
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
-from agent_stack.core.images import Image
+from agent_stack.core.images import Image, QueuedInput
 from agent_stack.core.run_context import (
     RunContext,
     RunView,
@@ -158,7 +158,7 @@ class RunManager:
         self._tokens: dict[str, CancellationToken] = {}
         self._pumps: dict[str, asyncio.Task[None]] = {}
         self._queues: dict[str, asyncio.Queue[AgentEvent | None]] = {}
-        self._inboxes: dict[str, list[str]] = {}
+        self._inboxes: dict[str, list[QueuedInput]] = {}
         self._progress: dict[str, _Progress] = {}
         self._agent_names: dict[str, str] = {}
         self._parents: dict[str, str | None] = {}  # run id -> parent run id, while it runs
@@ -408,8 +408,8 @@ class RunManager:
             self._end_stream(run_id)
             self._finish(run_id)
 
-    async def send_input(self, run_id: str, message: str) -> bool:
-        """Inject ``message`` into a running run's inbox.
+    async def send_input(self, run_id: str, message: str, images: Sequence[Image] = ()) -> bool:
+        """Inject ``message`` (and its ``images``) into a running run's inbox.
 
         Returns ``False`` for an unknown run or one past its final answer; the runtime drains
         the inbox before each model call and once more before it finishes.
@@ -417,15 +417,16 @@ class RunManager:
         inbox = self._inboxes.get(run_id)
         if inbox is None:
             return False
-        inbox.append(message)
+        inbox.append((message, tuple(images)) if images else message)
         return True
 
     async def withdraw_input(self, run_id: str, message: str) -> bool:
         """Take back a message ``send_input`` queued; ``False`` once the model has read it."""
         inbox = self._inboxes.get(run_id)
-        if inbox is None or message not in inbox:
+        texts = [item[0] if isinstance(item, tuple) else item for item in inbox or []]
+        if inbox is None or message not in texts:
             return False
-        del inbox[len(inbox) - 1 - inbox[::-1].index(message)]  # the latest copy
+        del inbox[len(texts) - 1 - texts[::-1].index(message)]  # the latest copy
         return True
 
     async def start_subagent(
@@ -493,7 +494,7 @@ class RunManager:
         """Fetch the persisted records of a parent's child runs (for the UI)."""
         return await self._run_store.list_runs(parent_run_id)
 
-    def _drain_inbox(self, run_id: str, *, close: bool = False) -> list[str]:
+    def _drain_inbox(self, run_id: str, *, close: bool = False) -> list[QueuedInput]:
         """Non-blocking read of a run's pending injected messages.
 
         ``close`` (the run is about to finish) removes an empty inbox in the same step, so a

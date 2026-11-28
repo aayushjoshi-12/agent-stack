@@ -39,6 +39,10 @@ class Image:
     name: str = "image"
 
 
+#: A message queued into a working run: its text, or its text and images.
+QueuedInput = str | tuple[str, tuple[Image, ...]]
+
+
 def sniff_mime(data: bytes) -> str | None:
     """The image type from the file's first bytes (never trusted from a name or a header)."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):

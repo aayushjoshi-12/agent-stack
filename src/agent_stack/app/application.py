@@ -15,7 +15,7 @@ import contextlib
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Collection, Coroutine
+from collections.abc import AsyncIterator, Collection, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,7 +50,7 @@ from agent_stack.core.errors import BudgetExceededError, SessionVersionConflictE
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.factory import AgentFactory
-from agent_stack.core.images import block_name, content_text, placeholder
+from agent_stack.core.images import Image, block_name, content_text, placeholder
 from agent_stack.core.run import Run, RunHandle, RunManager, RunRequest
 from agent_stack.core.runtime import usage_data
 from agent_stack.core.session import BranchingSessionStore, Session, SessionStore
@@ -389,9 +389,9 @@ class Application:
         """Cancel a running run; unknown or finished runs are an idempotent no-op."""
         await self.run_manager.cancel(run_id)
 
-    async def send_input(self, run_id: str, message: str) -> bool:
-        """Inject a message into a running run (P20); ``False`` for unknown/finished."""
-        return await self.run_manager.send_input(run_id, message)
+    async def send_input(self, run_id: str, message: str, images: Sequence[Image] = ()) -> bool:
+        """Inject a message (and images) into a running run (P20); ``False`` for unknown/finished."""
+        return await self.run_manager.send_input(run_id, message, images)
 
     async def withdraw_input(self, run_id: str, message: str) -> bool:
         """Take back a queued message the run has not read yet; ``False`` once it has."""

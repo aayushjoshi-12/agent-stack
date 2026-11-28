@@ -168,6 +168,7 @@ class FakeApplication:
         self.sent: list[tuple[Any, str, str | None]] = []
         self.cancelled: list[str] = []
         self.inputs: list[tuple[str, str]] = []
+        self.input_images: list[list[Any]] = []
         self.withdrawn: list[tuple[str, str]] = []
         self.withdraw_ok = True  # False: the run already read it
         self._run_counter = 0
@@ -198,8 +199,9 @@ class FakeApplication:
     async def cancel_run(self, run_id: str) -> None:
         self.cancelled.append(run_id)
 
-    async def send_input(self, run_id: str, message: str) -> bool:
+    async def send_input(self, run_id: str, message: str, images: Any = ()) -> bool:
         self.inputs.append((run_id, message))
+        self.input_images.append(list(images))
         return True
 
     async def withdraw_input(self, run_id: str, message: str) -> bool:

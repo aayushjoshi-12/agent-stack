@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import os
@@ -15,6 +16,7 @@ from langchain_core.messages import HumanMessage
 from rich.console import Console
 
 from agent_stack.core.context import estimate_tokens
+from agent_stack.core.events import EventType
 from agent_stack.core.images import (
     IMAGE_TOKENS,
     MAX_IMAGE_BYTES,
@@ -37,7 +39,7 @@ from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.mcp import _image_blocks
 from agent_stack.tools.registry import ToolRegistry
 from tests.integration.test_images import RED, png
-from tests.unit.gateway_fakes import FakeApplication
+from tests.unit.gateway_fakes import FakeApplication, event
 from tests.unit.test_telegram_gateway import OWNER, FakeApi, _gateway, _settle
 
 
@@ -161,6 +163,31 @@ async def test_tui_shows_a_chip_and_sends_the_image(
     assert envelope.images[0].data == RED
 
 
+async def test_tui_queues_an_image_into_a_working_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "shot.png").write_bytes(RED)
+    gate = asyncio.Event()
+    application = FakeApplication(events=[event(EventType.RUN_STARTED)], gate=gate)
+    app = TuiApp(application, session_id="s1")  # type: ignore[arg-type]
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        prompt = app.query_one("#prompt", PromptArea)
+        for text in ("first", "and @shot.png"):
+            prompt.load_text(text)
+            await pilot.press("enter")
+            for _ in range(6):
+                await pilot.pause()
+        assert len(application.sent) == 1 and application.inputs[-1][1] == "and"
+        assert [i.name for i in application.input_images[-1]] == ["shot.png"]
+        (bubble,) = app.tab.queued
+        assert "[image: shot.png]" in str(bubble.render())
+        gate.set()
+        for _ in range(6):
+            await pilot.pause()
+
+
 async def test_tui_image_command_puts_the_path_in_the_prompt() -> None:
     app = TuiApp(FakeApplication(), session_id="s1")  # type: ignore[arg-type]
     async with app.run_test(size=(140, 40)) as pilot:
@@ -226,13 +253,16 @@ async def test_telegram_photo_and_image_document_are_sent_with_the_caption() -> 
     assert second.text == "" and second.images[0].name == "chart.png"
 
 
-async def test_telegram_refuses_a_bad_image_and_an_image_during_a_run() -> None:
+async def test_telegram_refuses_a_bad_image_and_queues_one_during_a_run() -> None:
     application = FakeApplication()
-    gateway, api = _gateway(application, PhotoApi({"pdf": b"%PDF-1.7"}))
+    gateway, api = _gateway(application, PhotoApi({"pdf": b"%PDF-1.7", "big": RED}))
     await gateway.handle_update(_photo_update(70003, photo=[{"file_id": "pdf"}]))
     assert "Cannot use that image" in api.texts()[-1] and not application.sent
 
     chat = gateway._chat(OWNER, OWNER)
     chat.task = SimpleNamespace(done=lambda: False)  # type: ignore[assignment]
-    await gateway.handle_update(_photo_update(70004, photo=[{"file_id": "pdf"}]))
-    assert "Send the image again when it is done" in api.texts()[-1]
+    chat.run_id = "r1"
+    await gateway.handle_update(_photo_update(70004, photo=[{"file_id": "big"}], caption="also"))
+    assert "Queued" in api.texts()[-1] and not application.sent
+    assert application.inputs == [("r1", "also")]
+    assert application.input_images[0][0].data == RED

@@ -188,8 +188,8 @@ export const api = {
   rejectMemory: (c: Conn, id: string) =>
     call<void>(c, `/memories/suggestions/${encodeURIComponent(id)}/reject`, { method: "POST" }),
   run: (c: Conn, id: string) => call<RunInfo>(c, `/runs/${encodeURIComponent(id)}`),
-  input: (c: Conn, id: string, text: string) =>
-    call<{ accepted: boolean }>(c, `/runs/${encodeURIComponent(id)}/input`, json({ text })),
+  input: (c: Conn, id: string, text: string, images: { name: string; data: string }[] = []) =>
+    call<{ accepted: boolean }>(c, `/runs/${encodeURIComponent(id)}/input`, json({ text, images })),
   withdraw: (c: Conn, id: string, text: string) =>
     call<{ withdrawn: boolean }>(c, `/runs/${encodeURIComponent(id)}/input/withdraw`, json({ text })),
   cancel: (c: Conn, id: string) =>

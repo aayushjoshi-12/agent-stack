@@ -55,7 +55,7 @@ export type Item =
       steps: number;
       toolCalls: number;
     }
-  | { kind: "user"; key: string; runId: string; depth: number; text: string }
+  | { kind: "user"; key: string; runId: string; depth: number; text: string; images?: string[] }
   | { kind: "failure"; key: string; runId: string; depth: number; text: string }
   | { kind: "notice"; key: string; runId: string; depth: number; text: string };
 
@@ -343,7 +343,20 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
     case "input.received":
       // A message queued while the run worked, shown where the model read it.
       return isRoot(base, event)
-        ? { ...base, items: [...base.items, { kind: "user", key, runId: event.run_id, depth, text: str(d.text) }] }
+        ? {
+            ...base,
+            items: [
+              ...base.items,
+              {
+                kind: "user",
+                key,
+                runId: event.run_id,
+                depth,
+                text: str(d.text),
+                images: Array.isArray(d.images) ? d.images.map((n) => str(n)) : undefined,
+              },
+            ],
+          }
         : base;
     case "context.compacted":
       return isRoot(base, event)

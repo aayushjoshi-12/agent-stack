@@ -89,7 +89,8 @@ export default function Page() {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [pendingUser, setPendingUser] = useState<{ text: string; images: string[]; names: string[] } | null>(null);
   /** Messages sent while the run worked that the model has not read yet. */
-  const [queued, setQueued] = useState<string[]>([]);
+  // Messages queued into the working run (with their images' previews and names).
+  const [queued, setQueued] = useState<{ text: string; images: string[]; names: string[] }[]>([]);
   const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
@@ -186,7 +187,7 @@ export default function Page() {
       if (unreadRef.current.length) {
         // A stopped run never read them: hand them back to edit or resend.
         draftCount.current += 1;
-        setDraft({ text: unreadRef.current.join("\n\n"), n: draftCount.current });
+        setDraft({ text: unreadRef.current.map((q) => q.text).join("\n\n"), n: draftCount.current });
       }
       setQueued([]);
       const finishedRun = id ? runBySession.current.get(id) : undefined;
@@ -433,8 +434,14 @@ export default function Page() {
       const working = activeRef.current ? runBySession.current.get(activeRef.current) : undefined;
       if (running && working) {
         try {
-          const { accepted } = await api.input(conn, working, text);
-          if (accepted) setQueued((q) => [...q, text]);
+          const { accepted } = await api.input(
+            conn,
+            working,
+            text,
+            images.map(({ name, data }) => ({ name, data })),
+          );
+          const shown = { text, images: images.map((i) => i.url), names: images.map((i) => i.name) };
+          if (accepted) setQueued((q) => [...q, shown]);
           else {
             draftCount.current += 1;
             setDraft({ text, n: draftCount.current });
@@ -476,7 +483,7 @@ export default function Page() {
   const unread = useMemo(() => {
     const left = queued.slice();
     for (const item of live.state.items) {
-      const at = item.kind === "user" ? left.indexOf(item.text) : -1;
+      const at = item.kind === "user" ? left.findIndex((q) => q.text === item.text) : -1;
       if (at >= 0) left.splice(at, 1);
     }
     return left;
@@ -495,7 +502,7 @@ export default function Page() {
           return;
         }
         setQueued((q) => {
-          const at = q.lastIndexOf(text);
+          const at = q.map((m) => m.text).lastIndexOf(text);
           return at < 0 ? q : [...q.slice(0, at), ...q.slice(at + 1)];
         });
         if (edit) {
@@ -923,15 +930,22 @@ export default function Page() {
                     </p>
                   );
                 case "user":
-                  return <UserBubble key={item.key} text={item.text} />;
+                  return (
+                    <UserBubble
+                      key={item.key}
+                      text={[item.text, ...(item.images ?? []).map((n) => `[image: ${n}]`)].filter(Boolean).join("\n")}
+                    />
+                  );
                 default:
                   return null;
               }
             })}
-            {unread.map((text, i) => (
+            {unread.map(({ text, images, names }, i) => (
               <UserBubble
                 key={`q${i}`}
                 text={text}
+                images={images}
+                names={names}
                 queued
                 onEdit={() => void withdraw(text, true)}
                 onCancel={() => void withdraw(text, false)}

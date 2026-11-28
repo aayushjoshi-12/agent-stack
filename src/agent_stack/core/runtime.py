@@ -50,7 +50,14 @@ from agent_stack.core.errors import (
 )
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
-from agent_stack.core.images import Image, content_text, image_block, image_count, without_images
+from agent_stack.core.images import (
+    Image,
+    QueuedInput,
+    content_text,
+    image_block,
+    image_count,
+    without_images,
+)
 from agent_stack.core.locks import SessionLockManager
 from agent_stack.core.run_context import current_run_context
 from agent_stack.core.session import Session, SessionStore
@@ -277,7 +284,7 @@ class AgentRuntime:
         counters: Callable[[int, int], None] | None = None,
         checkpoint_store: CheckpointStore | None = None,
         parent_run_id: str | None = None,
-        inbox: Callable[[bool], list[str]] | None = None,
+        inbox: Callable[[bool], list[QueuedInput]] | None = None,
         notes: str | None = None,
         images: Sequence[Image] = (),
     ) -> AIMessage:
@@ -339,7 +346,7 @@ class AgentRuntime:
         counters: Callable[[int, int], None] | None,
         checkpoint_store: CheckpointStore | None,
         parent_run_id: str | None = None,
-        inbox: Callable[[bool], list[str]] | None = None,
+        inbox: Callable[[bool], list[QueuedInput]] | None = None,
         notes: str | None = None,
         images: Sequence[Image] = (),
     ) -> AIMessage:
@@ -389,17 +396,19 @@ class AgentRuntime:
 
         async def take_input(*, close: bool) -> bool:
             """Append the inbox's waiting messages to the run; True when there were any."""
-            texts = inbox(close) if inbox is not None else []
-            for text in texts:
-                new_messages.append(HumanMessage(content=text))
+            items = inbox(close) if inbox is not None else []
+            for item in items:
+                text, images = item if isinstance(item, tuple) else (item, ())
+                new_messages.append(_user_message(text, images))
+                names = {"images": [i.name for i in images]} if images else {}
                 await self._emit(
                     EventType.INPUT_RECEIVED,
                     run_id=run_id,
                     session_id=session_id,
                     parent_run_id=parent_run_id,
-                    data={"text": text},
+                    data={"text": text, **names},
                 )
-            return bool(texts)
+            return bool(items)
 
         await self._emit(
             EventType.RUN_STARTED,

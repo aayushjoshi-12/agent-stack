@@ -89,7 +89,6 @@ export function Composer({
   const send = () => {
     const value = text.trim();
     if ((!value && images.length === 0) || disabled) return;
-    if (running && images.length > 0) return; // a queued message is text only: send it after the run
     const typed = /^\/([A-Za-z][\w-]*)(?:\s+(.*))?$/s.exec(value);
     if (running && typed) return; // a command waits for the run; plain text is queued into it
     const word = typed?.[1]?.toLowerCase();

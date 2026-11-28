@@ -373,15 +373,16 @@ class TelegramGateway:
         await self._on_text(self._chat(chat_id, sender), str(message["text"]).strip(), key)
 
     async def _on_image(self, chat: _Chat, caption: str, file_id: str, name: str, key: str) -> None:
-        """A photo or an image file (P44): downloaded, checked, sent with its caption."""
-        if chat.busy:  # queued input is text only
-            await self._say(chat, "A run is in progress. Send the image again when it is done.")
-            return
+        """A photo or an image file (P44): downloaded, checked, sent with its caption (queued
+        into the run when one is working)."""
         try:
             data = await self._api.download_file(file_id, MAX_SOURCE_BYTES)
             image = make_image(data, name)
         except (TelegramError, ValueError) as exc:
             await self._say(chat, f"Cannot use that image: {exc}")
+            return
+        if chat.busy:
+            await self._queue_input(chat, caption, (image,))
             return
         chat.task = asyncio.create_task(self._run_message(chat, caption, key, (image,)))
 
@@ -513,11 +514,11 @@ class TelegramGateway:
         else:
             chat.task = asyncio.create_task(self._run_message(chat, text, key))
 
-    async def _queue_input(self, chat: _Chat, text: str) -> None:
+    async def _queue_input(self, chat: _Chat, text: str, images: tuple[Image, ...] = ()) -> None:
         """Send a message into the working run; the model reads it before its next step."""
         if text.startswith("/"):
             await self._say(chat, "A run is in progress. Send /cancel to stop it first.")
-        elif chat.run_id is not None and await self._app.send_input(chat.run_id, text):
+        elif chat.run_id is not None and await self._app.send_input(chat.run_id, text, images):
             await self._say(chat, "Queued: the agent reads it at its next step.")
         else:
             await self._say(
