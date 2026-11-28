@@ -26,3 +26,16 @@ jobs:
       - run: make check
       - run: npm run build
         working-directory: web
+
+  visual:
+    # web screenshots against the -linux.png baselines, in the pinned Playwright image
+    # (web/visual/Dockerfile), the same way `make visual-linux` runs them on a Mac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make visual-linux
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-results
+          path: web/visual/.results/

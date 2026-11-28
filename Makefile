@@ -1,5 +1,5 @@
 .PHONY: help install install-tool lint fmt typecheck test web check run clean \
-        visual visual-update plan handoff smoke tree
+        visual visual-update visual-linux visual-linux-update plan handoff smoke tree
 
 .DEFAULT_GOAL := help
 
@@ -69,12 +69,29 @@ check: ## the commit gate: Python lint, typecheck, tests and the web checks, con
 	 exit $$((R1 | R2 | R3 | R4))
 
 # Visual regression (P58): the real API over a scripted model + the built web app, in Chromium.
-# Baselines are macOS (`-darwin.png`); not part of `check` or CI (see docs/TEST_PLAN.md).
+# Baselines are per platform: `visual` checks the macOS ones (`-darwin.png`) on this machine,
+# `visual-linux` the `-linux.png` ones in Docker, the same image the CI visual job runs in.
+# Not part of `check` (see docs/TEST_PLAN.md).
 visual: ## web screenshots against the committed baselines (builds web/ first)
 	cd web && npm run --silent build >/dev/null && npx playwright test
 
 visual-update: ## rewrite the web screenshot baselines (then look at them before committing)
 	cd web && npm run --silent build >/dev/null && npx playwright test --update-snapshots
+
+VISUAL_IMAGE := agent-stack-visual
+# node_modules and .next live in Docker volumes: the host's are macOS builds
+VISUAL_RUN = docker build -q --platform linux/amd64 -t $(VISUAL_IMAGE) web/visual >/dev/null && \
+	docker run --rm --platform linux/amd64 --ipc=host -v "$(CURDIR)":/repo -w /repo \
+	  -v agent-stack-visual-node-modules:/repo/web/node_modules \
+	  -v agent-stack-visual-next:/repo/web/.next -v agent-stack-visual-uv:/root/.cache/uv \
+	  $(VISUAL_IMAGE) sh -c 'uv sync --frozen -q && cd web && npm ci --silent && \
+	  npm run --silent build >/dev/null && npx playwright test $(1)'
+
+visual-linux: ## the web screenshots against the Linux baselines, in Docker (as CI runs them)
+	$(call VISUAL_RUN,)
+
+visual-linux-update: ## rewrite the Linux baselines in Docker (then look at them before committing)
+	$(call VISUAL_RUN,--update-snapshots)
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 

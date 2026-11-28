@@ -2504,6 +2504,9 @@ network or credentials.
   ports collide when several worktrees gate at once, and any intended web change would fail every
   gate until the baselines are regenerated. Run it after web changes; regenerate with
   `make visual-update` and look at the images before committing them.
+- Later fix (2026-11-28): Linux baselines (`*-linux.png`) made in the pinned Playwright image
+  (`web/visual/Dockerfile`, linux/amd64 like GitHub's runners) by `make visual-linux-update`;
+  `make visual-linux` checks them and CI runs it as a separate `visual` job.
 
 **Acceptance**
 - Five consecutive runs green (about 6 s of tests, 8 s with the cached build).
