@@ -3,6 +3,8 @@ name = "agent-stack"
 version = "0.1.0"
 description = "A personal agent runtime with terminal, Telegram and web gateways"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "aayush joshi", email = "joshiaayush1244@gmail.com" }
 ]

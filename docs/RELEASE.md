@@ -18,9 +18,7 @@ history checks below still hold; re-run them before publishing anyway.
 
 ## Open: needs a decision from the owner
 
-- [ ] **Licence.** There is no `LICENSE` file and no `license` field in `pyproject.toml`. Without
-      one, the code is "all rights reserved" even when public. Pick one (MIT or Apache-2.0 are
-      the usual choices) and add both.
+- [x] **Licence.** MIT: `LICENSE` and `license = "MIT"` in `pyproject.toml` (2026-11-28).
 - [ ] **Telegram.** Revoke the bot token that was used during development (BotFather, `/revoke`)
       and issue a new one; set `/setjoingroups` to Disable if the bot should only answer you.
 - [x] **Package metadata.** `description` in `pyproject.toml` is set (checked 2026-11-26).
