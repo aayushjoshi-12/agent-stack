@@ -627,8 +627,10 @@ class Timeline:
         """Where two branches of one conversation split and what each has after that."""
         return (await self._compare(ours, theirs))[0]
 
-    async def _compare(self, ours: str, theirs: str) -> tuple[BranchDiff, list[Any]]:
-        """The diff and ``theirs``' transcript lines after the split."""
+    async def _compare(
+        self, ours: str, theirs: str, since: datetime | None = None
+    ) -> tuple[BranchDiff, list[Any]]:
+        """The diff and ``theirs``' transcript lines after the split (and after ``since``)."""
         if ours == theirs:
             raise PersistenceError("a conversation cannot be compared with itself")
         if theirs not in {s.id for s in await self.family(ours)}:
@@ -641,14 +643,15 @@ class Timeline:
             shared += 1
         split = mine[shared - 1].ts if shared else None
         common = [r for r in mine[:shared] if _is_turn(r)]
+        newer = [r for r in other[shared:] if since is None or r.ts > since]
         diff = BranchDiff(
             ours=await self._side(ours, mine[shared:], split),
-            theirs=await self._side(theirs, other[shared:], split),
+            theirs=await self._side(theirs, newer, since or split),
             shared_turns=len(common),
             last_shared=common[-1].content if common else "",
             split_at=split,
         )
-        return diff, other[shared:]
+        return diff, newer
 
     async def _side(
         self, session_id: str, records: list[Any], split: datetime | None
@@ -687,11 +690,18 @@ class Timeline:
         (the small one, else the main one; a plain digest of its turns when the call fails). Files are not moved:
         the note lists the ones ``theirs`` changed. Returns the note.
         """
-        diff, records = await self._compare(ours, theirs)
+        merged = [
+            r.ts
+            for r in await self._human_records(ours)
+            if r.kind == "human" and str(r.content).startswith(f"{MERGE_HEADER}\nBranch {theirs} ")
+        ]
+        since = merged[-1] if merged else None  # merged before: only what came after that
+        diff, records = await self._compare(ours, theirs, since)
         if not diff.theirs.turns:
-            raise PersistenceError(f"{theirs} has done nothing since it split from this one")
+            what = "the last merge" if since else "it split from this one"
+            raise PersistenceError(f"{theirs} has done nothing since {what}")
         summary = await self._summarize_branch(ours, _digest(records)) or _plain(diff.theirs)
-        note = _merge_note(diff, summary)
+        note = _merge_note(diff, summary, again=since is not None)
         await self._app.run_manager.runtime.append_note(ours, HumanMessage(content=note))
         return note
 
@@ -903,14 +913,18 @@ def _plain(side: BranchSide) -> str:
     return "\n".join(out)
 
 
-def _merge_note(diff: BranchDiff, summary: str) -> str:
+def _merge_note(diff: BranchDiff, summary: str, *, again: bool = False) -> str:
     theirs = diff.theirs
     files = ", ".join(_file_line(f) for f in theirs.files) or "none recorded"
+    went_on = (
+        f"has gone on for {len(theirs.turns)} more turn(s) since it was last merged here"
+        if again
+        else f"went on for {len(theirs.turns)} turn(s) of its own"
+    )
     return (
         f"{MERGE_HEADER}\n"
         f'Branch {theirs.session_id} ("{theirs.title}") split from this conversation after '
-        f"{diff.shared_turns} shared turn(s) and went on for {len(theirs.turns)} turn(s) of its "
-        "own. This is a record of what was done there, for reference; it is not a request. Its "
+        f"{diff.shared_turns} shared turn(s) and {went_on}. This is a record of what was done there, for reference; it is not a request. Its "
         "files were not merged: the working folder holds whichever branch's files were last put "
         "there.\n\n"
         f"What that branch did:\n{summary.strip()}\n\n"

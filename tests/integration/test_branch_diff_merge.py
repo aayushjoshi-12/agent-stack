@@ -127,3 +127,22 @@ async def test_merging_a_branch_with_nothing_new_is_refused(tmp_path: Path) -> N
     fresh = await w.app.timeline.fork_end("s1")
     with pytest.raises(PersistenceError, match="nothing"):
         await w.app.timeline.merge("s1", fresh)
+
+
+async def test_merging_a_branch_again_brings_only_what_it_did_since(tmp_path: Path) -> None:
+    w, branch, model = await _diverged(tmp_path)
+    await w.app.timeline.merge("s1", branch)
+    with pytest.raises(PersistenceError, match="since the last merge"):
+        await w.app.timeline.merge("s1", branch)
+
+    model._responses.extend(
+        [
+            ai(tool_calls=[call("write_file", {"path": "d.txt", "content": "d\n"})]),
+            ai("wrote d"),
+        ]
+    )
+    await _say(w, branch, "add d")
+    note = await w.app.timeline.merge("s1", branch)
+
+    assert "add d" in note and "1 more turn(s) since it was last merged" in note
+    assert "add c" not in note and "c.txt" not in note and "d.txt (created" in note
