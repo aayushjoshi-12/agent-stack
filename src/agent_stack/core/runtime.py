@@ -553,8 +553,17 @@ class AgentRuntime:
                     run_ctx = current_run_context()
                     if run_ctx is not None:
                         scope = run_ctx.skill_scope
+                        # A call beside a load_skill was chosen before the skill was read, and
+                        # the skill may forbid it: it waits for the next message.
+                        loading = any(c["name"] == "load_skill" for c in pending)
                         for blocked in pending:
-                            if not scope.allows(str(blocked["name"]), blocked["args"]):
+                            if loading and blocked["name"] != "load_skill":
+                                rejected[str(blocked["id"])] = _rejected_result(
+                                    blocked,
+                                    "not run: it was called in the same message as load_skill; "
+                                    "read the skill, then call it again if the skill allows it",
+                                )
+                            elif not scope.allows(str(blocked["name"]), blocked["args"]):
                                 rejected[str(blocked["id"])] = _rejected_result(
                                     blocked,
                                     f"skill {', '.join(scope.skills)} is active and allows only "

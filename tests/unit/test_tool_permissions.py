@@ -131,6 +131,42 @@ async def test_a_loaded_skill_blocks_every_tool_it_does_not_allow(tmp_path: Path
     assert any("skill reader is active and allows only" in text for text in seen)
 
 
+async def test_a_call_beside_load_skill_waits_for_the_skill(tmp_path: Path) -> None:
+    _skill(tmp_path, "reader", "safe")
+    safe, danger = CountingTool("safe"), CountingTool("danger")
+    tools = (*skill_tools(SkillRegistry(SkillLoader([tmp_path]))), safe, danger)
+    model = FakeChatModel(
+        [
+            ai(
+                tool_calls=[
+                    call("load_skill", {"name": "reader"}),
+                    call("danger", id="c2"),
+                    call("safe", id="c3"),
+                ]
+            ),
+            ai(tool_calls=[call("danger", id="c4"), call("safe", id="c5")]),
+            ai("done"),
+        ]
+    )
+    agent = Agent(name="assistant", model="test:model", tools=tools)  # type: ignore[arg-type]
+    bus = InMemoryEventBus()
+    runtime = AgentRuntime(
+        agent=agent,
+        model=model,
+        tool_executor=ToolExecutor(ToolRegistry(list(tools))),  # type: ignore[arg-type]
+        session_store=InMemorySessionStore(),
+        event_bus=bus,
+    )
+    manager = RunManager(runtime=runtime, run_store=InMemoryRunStore(), event_bus=bus)
+
+    handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="go"))
+    assert (await handle.result()).content == "done"
+    # neither ran beside the load; on retry the skill's scope decides (danger stays blocked)
+    assert (safe.runs, danger.runs) == (1, 0)
+    seen = [str(m.content) for m in model.calls[1]]
+    assert any("same message as load_skill" in text for text in seen)
+
+
 def test_inherit_cuts_tools_to_the_parent_and_unions_the_approvals() -> None:
     read, write, extra = CountingTool("read"), CountingTool("write"), CountingTool("extra")
     outside = ToolPolicy(dynamic=lambda tool, args: args.get("path") == "/etc/passwd")

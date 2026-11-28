@@ -150,7 +150,9 @@ may call only those tools plus `load_skill`/`read_skill_resource`; any other cal
 result without reaching the approval prompt. It is a restriction, never a pre-approval (Claude
 Code reads it as "may use without asking"): a skill is a file any cloned repo can carry, so it
 must not be able to skip approvals. Loading several skills intersects their lists; the scope ends
-with the run, and a subagent started under it gets only the allowed tools. Claude Code names map
+with the run, and a subagent started under it gets only the allowed tools. A call made in the
+same message as `load_skill` was chosen before the skill was read, so it is not run: its result
+tells the model to call it again once the skill is loaded. Claude Code names map
 to ours (`Read` `read_file`, `Grep` `grep_files`, `Glob` `search_files`, `LS` `list_directory`,
 `Edit` `edit_file`, `Write` `write_file`, `Bash` `run_command`, `WebFetch`, `WebSearch`).
 `Bash(git:*)` allows `run_command` only for commands that start with `git` (an entry without
