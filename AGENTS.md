@@ -33,8 +33,8 @@ make fmt        # ruff import-sort + format, Biome format + safe fixes in web/
 make run        # python -m agent_stack
 make visual     # web screenshots vs committed baselines (macOS; not in check)
 make visual-update  # rewrite them after an intended web change; look before committing
-make visual-linux   # the same against the Linux baselines, in Docker (what CI runs)
-make visual-linux-update  # rewrite the Linux baselines; do both after a web change
+web/visual/linux.sh # the same against the Linux baselines, in Docker (what CI runs);
+                    # --update-snapshots rewrites them; do both after a web change
 ```
 
 ## Conventions

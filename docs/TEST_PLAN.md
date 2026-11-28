@@ -17,7 +17,7 @@
 | **LLM** | real provider call | `tests/integration/` (`@pytest.mark.llm`) | opt-in (none written yet: real-model checks live in `tmp/smoke_tests/`) |
 | **Gateway** | TUI (Textual pilot), Telegram (fake Bot API), web (ASGI client), line REPL | `tests/unit/`, `tests/integration/` | yes (fake model) |
 | **Web UI** | the event reducer and helpers (`node --test`) | `web/lib/*.test.ts` | `cd web && npm test` |
-| **Visual** | screenshots of the web UI's main states vs committed baselines (real API over a scripted model, built web app, Chromium) | `web/visual/`, `tests/visual/serve.py` | no: `make visual` (macOS); CI runs `make visual-linux` |
+| **Visual** | screenshots of the web UI's main states vs committed baselines (real API over a scripted model, built web app, Chromium) | `web/visual/`, `tests/visual/serve.py` | no: `make visual` (macOS); CI runs `web/visual/linux.sh` |
 | **Smoke** | real deps, nothing mocked on the changed path (incl. real LLM) | `tmp/smoke_tests/` | **never** |
 
 ---
@@ -55,7 +55,7 @@ and formatting), strict mypy and the whole suite. Gaps that remain:
 - No end-to-end directory (`tests/e2e/` was planned): gateway tests drive the real
   `Application` with the fake model instead.
 - The web visual suite (P58) has two sets of baselines: macOS (`make visual`,
-  `make visual-update`) and Linux (`make visual-linux`, `make visual-linux-update`, in Docker,
+  `make visual-update`) and Linux (`web/visual/linux.sh`, `--update-snapshots` to rewrite, in Docker,
   the pinned Playwright image as linux/amd64). It is outside `make check`; CI runs the Linux one
   as its own job. After an intended web change, regenerate both and look at the images. The TUI
   has no visual suite (its screenshots are checked by hand).

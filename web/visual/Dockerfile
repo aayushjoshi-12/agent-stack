@@ -1,5 +1,5 @@
 # The Linux side of the visual suite (P58): the Playwright image the npm package is pinned to,
-# plus uv for the API. `make visual-linux` and the CI visual job both run in it, so the
+# plus uv for the API. `web/visual/linux.sh` and the CI visual job both run in it, so the
 # `-linux.png` baselines are made where they are checked. Built for linux/amd64 (GitHub's
 # runners); on an arm64 Mac Docker emulates it, because fonts rasterise differently per arch.
 FROM mcr.microsoft.com/playwright:v1.65.0-noble

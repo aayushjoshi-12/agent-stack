@@ -74,27 +74,17 @@ Naming is **phase-prefixed**: `P14-terminal-smoke.py`, never `terminal-smoke.py`
 
 ## 4. Makefile targets
 
-uv-native, skip-if-empty guarded >(a common pattern for optional tooling).
-
 | Target | What it does |
 |---|---|
-| `make install` | `uv sync` |
-| `make lint` | `ruff check` + `ruff format --check` on src and tests (no-op if no `.py` yet) |
-| `make fmt` | import-sort + `ruff format` |
-| `make typecheck` | `mypy src` (strict) |
-| `make test` | `pytest -q tests` (exit 0 if nothing collected) |
-| `make check` | lint + typecheck + test — **the commit gate** |
-| `make visual` | web screenshots vs committed macOS baselines (P58; not in `check` or CI) |
-| `make visual-update` | rewrite those baselines (look at them before committing) |
+| `make install` | `uv sync` and `npm ci` in `web/` |
+| `make check` | ruff, mypy, pytest and the web checks, concurrently: **the commit gate** (also bare `make`) |
+| `make fmt` | import-sort and format: ruff, and Biome in `web/` |
 | `make run` | `python -m agent_stack` |
-| `make clean` | remove caches/build artifacts (never touches `tmp/`) |
-| `make plan PHASE=P09 TITLE=sqlite` | scaffold `tmp/plans/P09-sqlite.md` |
-| `make handoff PHASE=P09 TITLE=sqlite` | scaffold `tmp/handoff/P09-sqlite.md` |
-| `make smoke PHASE=P09 TITLE=sqlite` | scaffold `tmp/smoke_tests/P09-sqlite-smoke.py` |
-| `make tree` | print the source tree |
+| `make visual` | web screenshots vs the committed macOS baselines (P58; not in `check`) |
+| `make visual-update` | rewrite those baselines (look at them before committing) |
 
-`make plan/handoff/smoke` only create the empty scaffold with a header; the content is
-written by hand.
+The Linux baselines CI checks: `web/visual/linux.sh` (Docker), `--update-snapshots` to rewrite.
+Plans, handoffs and smoke tests in `tmp/` are written directly, no scaffold target.
 
 ---
 

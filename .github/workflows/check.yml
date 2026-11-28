@@ -29,11 +29,11 @@ jobs:
 
   visual:
     # web screenshots against the -linux.png baselines, in the pinned Playwright image
-    # (web/visual/Dockerfile), the same way `make visual-linux` runs them on a Mac
+    # (web/visual/Dockerfile), the same way web/visual/linux.sh runs them on a Mac
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make visual-linux
+      - run: web/visual/linux.sh
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
