@@ -605,6 +605,30 @@ async def test_first_message_sets_title_and_sidebar_usage() -> None:
         assert "working" in str(app.query_one("#sb-activity").render())
 
 
+async def test_sidebar_shows_the_skill_limiting_the_run_until_it_ends() -> None:
+    gate = asyncio.Event()
+    app = _app(FakeApplication(events=[event(EventType.RUN_STARTED)], gate=gate))
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        await _submit(pilot, "review this")
+        app.handle_event(
+            event(
+                EventType.TOOL_COMPLETED,
+                tool="load_skill",
+                tool_call_id="s1",
+                skills=["reviewer"],
+                allowed="load_skill, read_file",
+            )
+        )
+        await _settle(pilot)
+        assert "skill: reviewer" in str(app.query_one("#sb-activity").render())
+        app.handle_event(event(EventType.RUN_COMPLETED))
+        await _settle(pilot)
+        assert "skill:" not in str(app.query_one("#sb-activity").render())
+        gate.set()
+        await _settle(pilot)
+
+
 async def test_header_shows_done_after_a_completed_run() -> None:
     app = _app(
         FakeApplication(events=[event(EventType.RUN_STARTED), event(EventType.RUN_COMPLETED)])

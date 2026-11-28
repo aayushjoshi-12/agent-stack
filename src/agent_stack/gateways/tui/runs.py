@@ -136,6 +136,8 @@ class RunsMixin(App[None]):
             if card is not None:
                 card.append(str(event.data.get("chunk", "")))
         elif etype is EventType.TOOL_COMPLETED:
+            if skills := event.data.get("skills"):
+                tab.skills = tuple(str(s) for s in skills)
             call_id = str(event.data.get("tool_call_id"))
             card = tab.cards.get(call_id)
             if card is not None:
@@ -325,6 +327,7 @@ class RunsMixin(App[None]):
         tab.elapsed = time.monotonic() - tab.run_started if tab.run_started else 0.0
         tab.outcome = "cancelled" if tab.cancel_sent and outcome == "failed" else outcome
         tab.running = False
+        tab.skills = ()  # a skill's restriction ends with its run
         tab.cancel_sent = False
         tab.streaming = None  # a stopped stream keeps the text it got
         for card in tab.cards.values():

@@ -98,6 +98,7 @@ class StatusMixin(App[None]):
             window=self.application.config.context_window,
             tools_run=tab.tools_run,
             tools_running=running,
+            skills=", ".join(tab.skills),
             subagents=[(r.agent_name, r.outcome) for r in tab.subagent_rows.values()],
             workspace=_short_path(self.application.config.workspace, 28),
             branch=self._branch,

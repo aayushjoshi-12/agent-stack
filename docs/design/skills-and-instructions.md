@@ -152,7 +152,9 @@ Code reads it as "may use without asking"): a skill is a file any cloned repo ca
 must not be able to skip approvals. Loading several skills intersects their lists; the scope ends
 with the run, and a subagent started under it gets only the allowed tools. A call made in the
 same message as `load_skill` was chosen before the skill was read, so it is not run: its result
-tells the model to call it again once the skill is loaded. Claude Code names map
+tells the model to call it again once the skill is loaded. The `load_skill` `tool.completed`
+event carries the active `skills` and what they `allowed`: the TUI sidebar shows "skill: name"
+until the run ends, the web a notice line. Claude Code names map
 to ours (`Read` `read_file`, `Grep` `grep_files`, `Glob` `search_files`, `LS` `list_directory`,
 `Edit` `edit_file`, `Write` `write_file`, `Bash` `run_command`, `WebFetch`, `WebSearch`).
 `Bash(git:*)` allows `run_command` only for commands that start with `git` (an entry without

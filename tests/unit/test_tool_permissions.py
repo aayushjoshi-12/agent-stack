@@ -384,7 +384,13 @@ async def test_a_vendored_skill_runs_only_its_listed_commands(tmp_path: Path) ->
     manager = RunManager(runtime=runtime, run_store=InMemoryRunStore(), event_bus=bus)
 
     handle = await manager.start(RunRequest(session_id="s1", user_id="u1", message="go"))
+    stream = [e async for e in handle.events()]
     assert (await handle.result()).content == "done"
     assert (read.runs, command.runs, grep.runs) == (1, 1, 0)
+    (loaded,) = [
+        e for e in stream if e.type is EventType.TOOL_COMPLETED and e.data["tool"] == "load_skill"
+    ]
+    assert loaded.data["skills"] == ["gitter"]  # what the gateways show
+    assert "run_command (only: git:*)" in loaded.data["allowed"]
     seen = [str(m.content) for m in model.calls[2]]
     assert any("run_command (only: git:*)" in text for text in seen)

@@ -163,6 +163,8 @@ class SidebarState:
     window: int = 200_000
     tools_run: int = 0
     tools_running: int = 0
+    #: The skills whose allowed-tools limit the running run, comma-joined.
+    skills: str = ""
     subagents: list[tuple[str, str]] = field(default_factory=list)
     workspace: str = ""
     branch: str = ""
@@ -205,6 +207,7 @@ class Sidebar(Vertical):
         self.query_one("#sb-activity", Static).update(
             f"[$foreground-muted]ACTIVITY[/]\n{s.state}\n"
             f"{s.tools_run} tool call{'' if s.tools_run == 1 else 's'}{running}"
+            + (f"\n[$warning]skill: {escape(s.skills)}[/]" if s.skills else "")
             + (f"\n[$foreground-muted]spent[/] {escape(s.cost)}" if s.cost else "")
         )
         if s.subagents:

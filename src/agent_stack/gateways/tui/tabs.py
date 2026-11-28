@@ -44,6 +44,7 @@ class Conversation(VerticalScroll):
         self.cards: dict[str, Disclosure] = {}
         self.subagent_rows: dict[str, SubagentRow] = {}
         self.tools_run = 0
+        self.skills: tuple[str, ...] = ()  # skills whose allowed-tools limit the running run
         self.file_paths: dict[str, str] = {}  # write/edit call id -> the path it touches
         self.last_child_id: str | None = None
         self.streaming: AgentMessage | None = None  # the reply being streamed into (P45)

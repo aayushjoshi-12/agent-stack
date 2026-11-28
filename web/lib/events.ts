@@ -249,7 +249,11 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       }));
       const touchesFiles = ok && (d.tool === "write_file" || d.tool === "edit_file");
       const counted = touchesFiles ? { ...base, changeTick: base.changeTick + 1 } : base;
-      return items ? { ...counted, items } : counted;
+      const next = items ? { ...counted, items } : counted;
+      // a loaded skill's allowed-tools now limit this run: say so where it happened
+      if (!Array.isArray(d.skills) || d.skills.length === 0) return next;
+      const text = `skill: ${d.skills.map(String).join(", ")} limits this run to ${str(d.allowed)}`;
+      return { ...next, items: [...next.items, { kind: "notice", key, runId: event.run_id, depth, text }] };
     }
     case "approval.required": {
       const callId = str(d.tool_call_id);

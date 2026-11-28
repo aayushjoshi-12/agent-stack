@@ -180,6 +180,24 @@ test("a model retry shows its line as a notice, a subagent's does not", () => {
   assert.match(notes[0]?.text ?? "", /retrying in 1.0s/);
 });
 
+test("a load_skill that narrows the run shows which skill and what it allows", () => {
+  const s = play([
+    ev("run.started"),
+    ev("tool.started", { tool: "load_skill", tool_call_id: "c1", args: { name: "reader" } }),
+    ev("tool.completed", {
+      tool: "load_skill",
+      tool_call_id: "c1",
+      ok: true,
+      skills: ["reader"],
+      allowed: "load_skill, read_file",
+    }),
+  ]);
+  const notes = s.items.filter((i) => i.kind === "notice");
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0]?.text, "skill: reader limits this run to load_skill, read_file");
+  assert.equal(s.items.find((i) => i.kind === "tool")?.status, "ok");
+});
+
 const delta = (text: string, step: number, kind = "text", run = "r1", parent: string | null = null): ApiEvent => ({
   id: `d${++n}`,
   type: "assistant.delta",

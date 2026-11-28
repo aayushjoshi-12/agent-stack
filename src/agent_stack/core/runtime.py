@@ -667,17 +667,26 @@ class AgentRuntime:
                         await checkpoint_store.record_tool_executions(run_id, tool_results)
 
                     for result in tool_results:
+                        data: dict[str, Any] = {
+                            "tool": result.tool_name,
+                            "tool_call_id": result.tool_call_id,
+                            "ok": result.success,
+                            "error": result.error,
+                        }
+                        if (
+                            result.tool_name == "load_skill"
+                            and run_ctx
+                            and run_ctx.skill_scope.skills
+                        ):
+                            # the gateways show which skill now limits this run, and to what
+                            data["skills"] = list(run_ctx.skill_scope.skills)
+                            data["allowed"] = run_ctx.skill_scope.describe()
                         await self._emit(
                             EventType.TOOL_COMPLETED,
                             run_id=run_id,
                             session_id=session_id,
                             parent_run_id=parent_run_id,
-                            data={
-                                "tool": result.tool_name,
-                                "tool_call_id": result.tool_call_id,
-                                "ok": result.success,
-                                "error": result.error,
-                            },
+                            data=data,
                         )
 
                     if tool_results:
