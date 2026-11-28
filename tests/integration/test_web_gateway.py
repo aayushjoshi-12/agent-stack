@@ -472,7 +472,12 @@ async def test_usage_endpoint_reports_tokens_and_dollars_and_respects_ownership(
 
     reply = AIMessage(
         content="priced",
-        usage_metadata={"input_tokens": 900, "output_tokens": 40, "total_tokens": 940},
+        usage_metadata={
+            "input_tokens": 900,
+            "output_tokens": 40,
+            "total_tokens": 940,
+            "input_token_details": {"cache_read": 600, "cache_creation": 200},
+        },
         response_metadata={"cost": 0.0031},
     )
     application = _application(tmp_path, FakeChatModel([reply]))
@@ -484,6 +489,7 @@ async def test_usage_endpoint_reports_tokens_and_dollars_and_respects_ownership(
         assert body["cost_usd"] == pytest.approx(0.0031)
         assert (body["calls"], body["input_tokens"], body["output_tokens"]) == (1, 900, 40)
         assert body["budget_usd"] is None
+        assert (body["cache_read_tokens"], body["cache_write_tokens"]) == (600, 200)
         assert body["summary"].startswith("$0.0031")
         assert (await client.get("/sessions/nope/usage", headers=HEADERS)).status_code == 404
         assert (await client.get(f"/sessions/{session}/usage")).status_code == 401

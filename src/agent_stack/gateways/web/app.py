@@ -354,6 +354,8 @@ def create_app(
             "input_tokens": u.input_tokens,
             "output_tokens": u.output_tokens,
             "reasoning_tokens": u.reasoning_tokens,
+            "cache_read_tokens": u.cache_read_tokens,
+            "cache_write_tokens": u.cache_write_tokens,
             "cost_usd": u.cost_usd,
             "budget_usd": application.config.budget_usd,
             "by_model": dict(u.by_model),

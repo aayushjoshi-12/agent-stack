@@ -1078,8 +1078,10 @@ function CostChip({ usage, always = false }: { usage: UsageInfo; always?: boolea
   const cost = usage.priced_calls > 0 ? formatCost(usage.cost_usd) : "cost n/a";
   const over = usage.budget_usd !== null && usage.cost_usd >= usage.budget_usd;
   const detail =
-    `${usage.calls} model calls · ${usage.input_tokens.toLocaleString()} tokens in · ` +
-    `${usage.output_tokens.toLocaleString()} out` +
+    `${usage.calls} model calls · ${usage.input_tokens.toLocaleString()} tokens in` +
+    (usage.cache_read_tokens ? ` (${usage.cache_read_tokens.toLocaleString()} cached)` : "") +
+    (usage.cache_write_tokens ? ` (${usage.cache_write_tokens.toLocaleString()} written to cache)` : "") +
+    ` · ${usage.output_tokens.toLocaleString()} out` +
     (usage.reasoning_tokens ? ` (${usage.reasoning_tokens.toLocaleString()} reasoning)` : "") +
     (unpriced > 0 ? ` · ${unpriced} unpriced` : "") +
     (usage.models_summary ? ` · ${usage.models_summary}` : "") +
@@ -1093,6 +1095,7 @@ function CostChip({ usage, always = false }: { usage: UsageInfo; always?: boolea
     >
       {cost}
       {unpriced > 0 && usage.priced_calls > 0 ? "+" : ""} · {formatTokens(usage.input_tokens + usage.output_tokens)} tok
+      {usage.cache_read_tokens ? ` (${formatTokens(usage.cache_read_tokens)} cached)` : ""}
       {usage.budget_usd !== null ? ` / ${formatCost(usage.budget_usd)}` : ""}
     </span>
   );

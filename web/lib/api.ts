@@ -31,6 +31,9 @@ export type UsageInfo = {
   input_tokens: number;
   output_tokens: number;
   reasoning_tokens: number;
+  /** Input tokens read from / written to the provider's prompt cache (both inside `input_tokens`). */
+  cache_read_tokens: number;
+  cache_write_tokens: number;
   cost_usd: number;
   budget_usd: number | null;
   by_model: Record<string, number>;
