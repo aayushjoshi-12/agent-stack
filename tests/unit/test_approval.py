@@ -34,12 +34,14 @@ class RecordingBus(InMemoryEventBus):
 class CountingTool:
     """Records how many times it really ran, to prove a rejected call never executes."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, delay: float = 0.0) -> None:
         self.name = name
         self.description = "A tool that counts its executions."
         self.runs = 0
+        self.delay = delay
 
     async def ainvoke(self, args: dict[str, Any]) -> str:
+        await asyncio.sleep(self.delay)
         self.runs += 1
         return f"{self.name} ran with {args}"
 
@@ -279,35 +281,63 @@ async def test_cancelling_during_approval_stops_the_run() -> None:
     assert tool.runs == 0
 
 
-async def test_human_time_does_not_count_against_the_run_deadline() -> None:
+def _timed_runtime(
+    tool: CountingTool, model: Any, broker: ApprovalBroker, seconds: float
+) -> AgentRuntime:
     from agent_stack.core.limits import AgentLimits
 
-    broker, store, tool = ApprovalBroker(), InMemorySessionStore(), CountingTool("danger")
-    model = FakeChatModel([ai(tool_calls=[call("danger", {})]), ai("finished")])
     agent = Agent(
         name="assistant",
         model="test:model",
         tools=(tool,),  # type: ignore[arg-type]
         tool_policy=ToolPolicy(requires_approval=frozenset({"danger"})),
-        limits=AgentLimits(max_runtime_seconds=0.3),
+        limits=AgentLimits(max_runtime_seconds=seconds),
     )
-    runtime = AgentRuntime(
+    return AgentRuntime(
         agent=agent,
         model=model,
         tool_executor=ToolExecutor(ToolRegistry([tool])),  # type: ignore[arg-type]
-        session_store=store,
+        session_store=InMemorySessionStore(),
         approvals=broker,
     )
 
+
+async def test_human_time_does_not_count_against_the_run_deadline() -> None:
+    broker = ApprovalBroker()
+    tool = CountingTool("danger", delay=0.2)  # more than is left once the human answers
+    model = FakeChatModel([ai(tool_calls=[call("danger", {})]), ai("finished")])
+    runtime = _timed_runtime(tool, model, broker, 0.3)
+
     task = _start(runtime, "r1")
     await _until(lambda: broker.pending("r1"))
-    await asyncio.sleep(0.5)  # the human is slower than the whole runtime budget
+    await asyncio.sleep(0.2)  # the human takes most of the runtime budget
     (request,) = broker.pending("r1")
     broker.decide(request.id, run_id="r1", session_id="s1", principal="u1", approve=True)
 
     result = await asyncio.wait_for(task, 2.0)
 
     assert result.content == "finished"
+    assert tool.runs == 1
+
+
+async def test_an_unanswered_approval_ends_the_run_at_its_limit() -> None:
+    """Regression: a run waiting on a question nobody answered waited forever."""
+    from agent_stack.core.errors import RuntimeDeadlineExceeded
+
+    broker, tool = ApprovalBroker(), CountingTool("danger")
+    model = FakeChatModel([ai(tool_calls=[call("danger", {})]), ai("never")])
+    runtime = _timed_runtime(tool, model, broker, 0.2)
+
+    task = _start(runtime, "r1")
+    await _until(lambda: broker.pending("r1"))
+    (request,) = broker.pending("r1")
+
+    with pytest.raises(RuntimeDeadlineExceeded):
+        await asyncio.wait_for(task, 2.0)
+
+    assert request.status is ApprovalStatus.CANCELLED  # no stale prompt left to answer
+    assert broker.pending("r1") == []
+    assert tool.runs == 0
 
 
 async def test_run_status_mirrors_the_pause_and_resume() -> None:

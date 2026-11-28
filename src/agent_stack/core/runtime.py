@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import random
 import re
@@ -545,7 +546,8 @@ class AgentRuntime:
 
                     # Human-in-the-loop (P26): gated calls wait for a decision, one at a time.
                     # Rejected calls never execute; they become error ToolMessages. The time a
-                    # human takes is not the run's time, so it is added back to the deadline.
+                    # human takes to answer is not the run's time, so it is added back to the
+                    # deadline; a question nobody answers still ends the run at its limit.
                     rejected: dict[str, ToolExecutionResult] = {}
                     # P49: a loaded skill's `allowed-tools` blocks every other tool, unasked.
                     run_ctx = current_run_context()
@@ -594,13 +596,17 @@ class AgentRuntime:
                                 "this tool needs approval and no approval channel is configured",
                             )
                             continue
-                        status = await self._await_approval(
-                            gated,
-                            run_id=run_id,
-                            session_id=session_id,
-                            user_id=user_id,
-                            parent_run_id=parent_run_id,
-                            note=note,
+                        status = await self._within(
+                            deadline + time.monotonic() - asked,  # earlier answers refunded
+                            functools.partial(
+                                self._await_approval,
+                                gated,
+                                run_id=run_id,
+                                session_id=session_id,
+                                user_id=user_id,
+                                parent_run_id=parent_run_id,
+                                note=note,
+                            ),
                         )
                         if status is not ApprovalStatus.APPROVED:
                             rejected[str(gated["id"])] = _rejected_result(gated)
