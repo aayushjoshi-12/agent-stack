@@ -88,6 +88,8 @@ export type TurnInfo = {
 };
 /** A fact the assistant suggested remembering (P53); stored only once the user keeps it. */
 export type MemorySuggestion = { id: string; key: string; value: string; run_id: string };
+/** A fact kept for the user across conversations. */
+export type Memory = { key: string; value: string; updated_at: string };
 export type FileMoves = { moved: { path: string; action: string }[]; conflicts: string[] };
 export type RewindResult = { session_id: string; prompt: string; files: FileMoves };
 
@@ -221,6 +223,10 @@ export const api = {
     ),
   rejectMemory: (c: Conn, id: string) =>
     call<void>(c, `/memories/suggestions/${encodeURIComponent(id)}/reject`, { method: "POST" }),
+  memories: (c: Conn) => call<Memory[]>(c, "/memories"),
+  editMemory: (c: Conn, key: string, edit: { key: string; value: string }) =>
+    call<Memory>(c, `/memories/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(edit) }),
+  forgetMemory: (c: Conn, key: string) => call<void>(c, `/memories/${encodeURIComponent(key)}`, { method: "DELETE" }),
   run: (c: Conn, id: string) => call<RunInfo>(c, `/runs/${encodeURIComponent(id)}`),
   input: (c: Conn, id: string, text: string, images: { name: string; data: string }[] = []) =>
     call<{ accepted: boolean }>(c, `/runs/${encodeURIComponent(id)}/input`, json({ text, images })),

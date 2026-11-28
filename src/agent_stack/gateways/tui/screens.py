@@ -1,4 +1,4 @@
-"""Modal screens: approval, the conversation picker, rewind, changed files and branches.
+"""Modal screens: approval, the conversation picker, rewind, changed files, branches, memories.
 
 Each one shows what the app hands it and answers through ``dismiss`` (or, for the picker's
 delete, a callback the app supplies); none touches storage or the runtime itself.
@@ -196,54 +196,89 @@ class SessionPicker(ModalScreen[str | None]):
 
 
 class MemoriesScreen(ModalScreen[None]):
-    """Facts the assistant suggested remembering: keep, edit then keep, or reject each (P53).
+    """Suggested facts to keep, edit or reject (P53), then the kept ones to edit or forget.
 
-    ``keep`` and ``reject`` are supplied by the app, so the screen never touches storage.
+    The callbacks are supplied by the app, so the screen never touches storage. Option ids are
+    ``s:<suggestion id>`` and ``m:<key>``.
     """
 
     BINDINGS: ClassVar[list[Any]] = [
         Binding("escape,q", "close", "close"),
         Binding("a", "keep", "keep"),
         Binding("e", "edit", "edit"),
-        Binding("r", "reject", "reject"),
+        Binding("r", "reject", "reject or forget"),
     ]
     FOOT = (
-        "[$foreground-muted]a keep · e edit · r reject · esc close · "
-        "nothing is remembered until you keep it[/]"
+        "[$foreground-muted]a keep · e edit · r reject a suggestion or forget a kept fact · "
+        "esc close[/]"
     )
-    _EMPTY = "[$foreground-muted]No memory suggestions to review. esc to close[/]"
+    _EMPTY = "[$foreground-muted]Nothing suggested and nothing remembered yet. esc to close[/]"
 
     def __init__(
         self,
         suggestions: list[tuple[str, str, str]],
-        keep: Callable[[str, str | None, str | None], Awaitable[None]],
+        kept: list[tuple[str, str]],
+        keep: Callable[[str, str | None, str | None], Awaitable[tuple[str, str]]],
         reject: Callable[[str], Awaitable[None]],
+        edit: Callable[[str, str, str], Awaitable[tuple[str, str]]],
+        forget: Callable[[str], Awaitable[None]],
     ) -> None:
         super().__init__()
         self._rows = {sid: (key, value) for sid, key, value in suggestions}
+        self._kept = dict(kept)
         self._keep = keep
         self._reject = reject
+        self._edit = edit
+        self._forget = forget
         self._editing: str | None = None
 
     def compose(self):  # type: ignore[no-untyped-def]
         with Vertical(id="picker-card"):
-            yield Static("[bold $primary]Memory suggestions[/]", id="picker-title")
-            yield OptionList(
-                *(self._option(sid, k, v) for sid, (k, v) in self._rows.items()), id="picker-list"
-            )
+            yield Static("[bold $primary]Memories[/]", id="picker-title")
+            yield OptionList(*self._options(), id="picker-list")
             yield Input(id="memory-edit", placeholder="key: value", select_on_focus=False)
-            yield Static(self.FOOT if self._rows else self._EMPTY, id="picker-foot")
+            yield Static(self._foot(), id="picker-foot")
+
+    def _foot(self) -> str:
+        return self.FOOT if self._rows or self._kept else self._EMPTY
+
+    def _options(self) -> list[Option]:
+        options: list[Option] = []
+        if self._rows:
+            options.append(Option("[$foreground-muted]Suggested, not kept yet[/]", disabled=True))
+            options += [self._option(f"s:{sid}", k, v) for sid, (k, v) in self._rows.items()]
+        if self._kept:
+            options.append(Option("[$foreground-muted]Remembered[/]", disabled=True))
+            options += [self._option(f"m:{k}", k, v) for k, v in self._kept.items()]
+        return options
 
     @staticmethod
-    def _option(sid: str, key: str, value: str) -> Option:
-        return Option(f"[bold]{escape(key)}[/]\n  {escape(value)}\n", id=sid)
+    def _option(oid: str, key: str, value: str) -> Option:
+        return Option(f"[bold]{escape(key)}[/]\n  {escape(value)}\n", id=oid)
 
     def on_mount(self) -> None:
         self.query_one(Input).display = False
         listing = self.query_one(OptionList)
         listing.focus()
-        if self._rows:
-            listing.highlighted = 0
+        self._highlight(0)
+
+    def _highlight(self, index: int) -> None:
+        """Highlight the first selectable option at or after ``index`` (else before it)."""
+        listing = self.query_one(OptionList)
+        count = listing.option_count
+        order = [*range(index, count), *range(min(index, count) - 1, -1, -1)]
+        for i in order:
+            if not listing.get_option_at_index(i).disabled:
+                listing.highlighted = i
+                return
+
+    def _refresh(self) -> None:
+        listing = self.query_one(OptionList)
+        at = listing.highlighted or 0
+        listing.clear_options()
+        listing.add_options(self._options())
+        self._highlight(at)
+        self.query_one("#picker-foot", Static).update(self._foot())
 
     def _current(self) -> str | None:
         listing = self.query_one(OptionList)
@@ -251,54 +286,76 @@ class MemoriesScreen(ModalScreen[None]):
             return None
         return listing.get_option_at_index(listing.highlighted).id
 
-    async def _decide(self, sid: str, work: Awaitable[None], done: str) -> None:
+    async def _save[T](self, work: Awaitable[T], done: str) -> tuple[T] | None:
+        """``(result,)`` once saved; ``None`` (after saying why) when the save failed."""
         try:
-            await work
+            result = await work
         except Exception as exc:  # a failed save must not take the screen (or app) down
             self.notify(f"Could not save: {exc}", severity="error")
-            return
-        self._rows.pop(sid, None)
-        listing = self.query_one(OptionList)
-        listing.remove_option(sid)
+            return None
         self.notify(done)
-        self.query_one("#picker-foot", Static).update(self.FOOT if self._rows else self._EMPTY)
+        return (result,)
+
+    def _put(self, old_key: str | None, key: str, value: str) -> None:
+        """``key: value`` first among the kept facts, replacing ``old_key`` and any same key."""
+        rest = {k: v for k, v in self._kept.items() if k not in (old_key, key)}
+        self._kept = {key: value, **rest}
+        self._refresh()
+
+    async def _keep_as(self, sid: str, key: str | None, value: str | None) -> None:
+        if (kept := await self._save(self._keep(sid, key, value), "Remembered.")) is not None:
+            self._rows.pop(sid, None)
+            self._put(None, *kept[0])
 
     async def action_keep(self) -> None:
-        if (sid := self._current()) is not None:
-            await self._decide(sid, self._keep(sid, None, None), "Remembered.")
+        if (oid := self._current()) is not None and oid.startswith("s:"):
+            await self._keep_as(oid[2:], None, None)
 
     async def action_reject(self) -> None:
-        if (sid := self._current()) is not None:
-            await self._decide(sid, self._reject(sid), "Rejected; it will not be suggested again.")
+        if (oid := self._current()) is None:
+            return
+        kind, ident = oid[:2], oid[2:]
+        if kind == "s:":
+            done = "Rejected; it will not be suggested again."
+            if await self._save(self._reject(ident), done) is not None:
+                self._rows.pop(ident, None)
+                self._refresh()
+        elif await self._save(self._forget(ident), "Forgotten.") is not None:
+            self._kept.pop(ident, None)
+            self._refresh()
 
     def action_edit(self) -> None:
-        if (sid := self._current()) is None:
+        if (oid := self._current()) is None:
             return
-        self._editing = sid
-        key, value = self._rows[sid]
+        self._editing = oid
+        key, value = self._rows[oid[2:]] if oid.startswith("s:") else (oid[2:], self._kept[oid[2:]])
         box = self.query_one(Input)
         box.value = f"{key}: {value}"
         box.display = True
         box.focus()
         self.query_one("#picker-foot", Static).update(
-            "[$foreground-muted]enter keep the edited memory · esc cancel[/]"
+            "[$foreground-muted]enter save the edited memory · esc cancel[/]"
         )
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
-        sid, self._editing = self._editing, None
+        oid, self._editing = self._editing, None
         key, sep, value = event.value.partition(":")
+        key, value = key.strip(), value.strip()
         self._stop_editing()
-        if sid is None:
+        if oid is None:
             return
-        if not sep or not key.strip() or not value.strip():
+        if not sep or not key or not value:
             self.notify("Write it as key: value", severity="warning")
             return
-        await self._decide(sid, self._keep(sid, key.strip(), value.strip()), "Remembered.")
+        if oid.startswith("s:"):
+            await self._keep_as(oid[2:], key, value)
+        elif (saved := await self._save(self._edit(oid[2:], key, value), "Saved.")) is not None:
+            self._put(oid[2:], *saved[0])
 
     def _stop_editing(self) -> None:
         self.query_one(Input).display = False
         self.query_one(OptionList).focus()
-        self.query_one("#picker-foot", Static).update(self.FOOT if self._rows else self._EMPTY)
+        self.query_one("#picker-foot", Static).update(self._foot())
 
     def action_close(self) -> None:
         if self._editing is not None:

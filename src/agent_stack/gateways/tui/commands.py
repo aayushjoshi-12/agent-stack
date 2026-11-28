@@ -75,7 +75,10 @@ class CommandsMixin(App[None]):
             "model": ("show or switch the model: /model provider:name", None),
             "compact": ("summarise the conversation to free context: /compact [focus]", None),
             "mcp": ("MCP servers: state and tool counts", self.action_show_mcp),
-            "memories": ("review memories the assistant suggested keeping", self.action_memories),
+            "memories": (
+                "review suggested memories, edit or forget kept ones",
+                self.action_memories,
+            ),
             "gc": ("report what deleted chats left behind (deletes nothing)", self.action_gc),
             "export": ("save this conversation to a file: /export [md|json] [path]", None),
             "image": ("attach an image: /image <path> (or type @path in the prompt)", None),
@@ -225,22 +228,35 @@ class CommandsMixin(App[None]):
         self._spawn(show())
 
     async def action_memories(self) -> None:
-        """``/memories``: keep, edit or reject what the assistant suggested remembering (P53)."""
+        """``/memories``: review suggested memories (P53), edit or forget the kept ones."""
         app = self.application
-        if app.memory_suggester is None:
-            self.notify(
-                "Memory suggestions are off. Turn them on: AGENT_STACK_MEMORY_SUGGESTIONS=on"
-            )
-            return
         rows = await app.memory_suggestions(self._principal)
+        kept = await app.memories(self._principal)
 
-        async def keep(sid: str, key: str | None, value: str | None) -> None:
-            await app.accept_memory_suggestion(self._principal, sid, key, value)
+        async def keep(sid: str, key: str | None, value: str | None) -> tuple[str, str]:
+            row = await app.accept_memory_suggestion(self._principal, sid, key, value)
+            return row.key, row.value
 
         async def reject(sid: str) -> None:
             await app.reject_memory_suggestion(self._principal, sid)
 
-        self.push_screen(MemoriesScreen([(r.id, r.key, r.value) for r in rows], keep, reject))
+        async def edit(key: str, new_key: str, value: str) -> tuple[str, str]:
+            item = await app.edit_memory(self._principal, key, value, new_key)
+            return item.key, item.value
+
+        async def forget(key: str) -> None:
+            await app.forget_memory(self._principal, key)
+
+        self.push_screen(
+            MemoriesScreen(
+                [(r.id, r.key, r.value) for r in rows],
+                [(m.key, m.value) for m in kept],
+                keep,
+                reject,
+                edit,
+                forget,
+            )
+        )
 
     async def _export(self, argument: str) -> None:
         """``/export [md|json] [path]``: write the conversation into the workspace."""

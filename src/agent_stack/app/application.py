@@ -63,7 +63,9 @@ from agent_stack.gateways.base import (
     SlashCommand,
     format_cost,
 )
-from agent_stack.memory.suggestions import MemorySuggester, MemorySuggestion
+from agent_stack.memory.models import MemoryItem
+from agent_stack.memory.store import MemoryStore
+from agent_stack.memory.suggestions import MemorySuggester, MemorySuggestion, clean_key
 from agent_stack.monitor import MonitorService
 from agent_stack.observability.metrics import Metrics
 from agent_stack.observability.redact import env_secrets, redact
@@ -110,6 +112,8 @@ class Application:
     storage_gc: StorageCollector | None = None
     #: Proposes facts to remember after each run for the user to review (P53); None: off.
     memory_suggester: MemorySuggester | None = None
+    #: The facts kept for each user (P21), which the user can list, edit and forget.
+    memory_store: MemoryStore | None = None
     _mcp_started: asyncio.Task[None] | None = field(default=None, repr=False)
     _suggesting: dict[str, asyncio.Task[None]] = field(default_factory=dict, repr=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, repr=False)
@@ -216,6 +220,37 @@ class Application:
         if self.memory_suggester is None:
             raise KeyError("memory suggestions are off")
         await self.memory_suggester.reject(f"user:{principal}", suggestion_id)
+
+    async def memories(self, principal: str) -> list[MemoryItem]:
+        """The facts kept for ``principal``, newest first."""
+        if self.memory_store is None:
+            return []
+        return await self.memory_store.list_items(f"user:{principal}", 500)
+
+    async def forget_memory(self, principal: str, key: str) -> bool:
+        """Delete one kept fact; ``False`` when there was none by that key."""
+        if self.memory_store is None:
+            return False
+        return await self.memory_store.forget(f"user:{principal}", key)
+
+    async def edit_memory(
+        self, principal: str, key: str, value: str, new_key: str | None = None
+    ) -> MemoryItem:
+        """Change a kept fact's value (and, with ``new_key``, its key).
+
+        ``KeyError``: no such fact; ``ValueError``: the edit leaves the key or value empty.
+        """
+        namespace = f"user:{principal}"
+        if self.memory_store is None or await self.memory_store.get(namespace, key) is None:
+            raise KeyError(key)
+        new_key = clean_key(new_key) if new_key is not None else key
+        value = " ".join(value.split())
+        if not new_key or not value:
+            raise ValueError("a memory needs a key and a value")
+        item = await self.memory_store.remember(namespace, new_key, value)
+        if new_key != key:
+            await self.memory_store.forget(namespace, key)
+        return item
 
     def slash_commands(self) -> list[SlashCommand]:
         """The skills and MCP prompts a user can invoke with ``/name`` (a gateway adds its own

@@ -154,6 +154,30 @@ class FakeApplication:
         self.rejected = [*self.rejected, sid]
         self.suggested = [s for s in self.suggested if s.id != sid]
 
+    # kept facts: key -> value, newest last
+    facts: dict[str, str] = {}  # noqa: RUF012 - replaced per test, never mutated in place
+
+    async def memories(self, principal: str) -> list[Any]:
+        from types import SimpleNamespace
+
+        return [SimpleNamespace(key=k, value=v) for k, v in reversed(self.facts.items())]
+
+    async def forget_memory(self, principal: str, key: str) -> bool:
+        found = key in self.facts
+        self.facts = {k: v for k, v in self.facts.items() if k != key}
+        return found
+
+    async def edit_memory(
+        self, principal: str, key: str, value: str, new_key: str | None = None
+    ) -> Any:
+        from types import SimpleNamespace
+
+        if key not in self.facts:
+            raise KeyError(key)
+        new_key = new_key or key
+        self.facts = {**{k: v for k, v in self.facts.items() if k != key}, new_key: value}
+        return SimpleNamespace(key=new_key, value=value)
+
     def __init__(
         self,
         *,

@@ -228,3 +228,32 @@ async def test_the_web_api_lists_keeps_edits_and_rejects(tmp_path: Path) -> None
         assert (await client.get("/memories/suggestions")).status_code == 401
     stored = await SqliteMemoryStore(db).list_items(f"user:{OWNER}")
     assert [(m.key, m.value) for m in stored] == [("editor", "Neovim")]
+
+
+async def test_the_user_lists_edits_and_forgets_kept_facts(tmp_path: Path) -> None:
+    from tests.integration.test_web_gateway import HEADERS, OWNER, _application, _client
+
+    db = SqliteDatabase(tmp_path / "index.db")
+    store = SqliteMemoryStore(db)
+    app = replace(_application(tmp_path, FakeChatModel([ai("ok")])), memory_store=store)
+    await store.remember(f"user:{OWNER}", "editor", "Helix")
+    await store.remember(f"user:{OWNER}", "shell", "fish")
+    await store.remember("user:someone-else", "editor", "Emacs")
+    async for client in _client(app):
+        listed = (await client.get("/memories", headers=HEADERS)).json()
+        assert [(m["key"], m["value"]) for m in listed] == [("shell", "fish"), ("editor", "Helix")]
+
+        edited = await client.put("/memories/editor", headers=HEADERS, json={"value": "Zed"})
+        assert edited.json()["value"] == "Zed"
+        renamed = await client.put(
+            "/memories/shell", headers=HEADERS, json={"key": "Login Shell", "value": "zsh"}
+        )
+        assert renamed.json()["key"] == "login_shell"
+        missing = await client.put("/memories/nope", headers=HEADERS, json={"value": "x"})
+        assert missing.status_code == 404
+        assert (await client.delete("/memories/editor", headers=HEADERS)).status_code == 204
+        assert (await client.delete("/memories/editor", headers=HEADERS)).status_code == 404
+        assert (await client.get("/memories")).status_code == 401
+    mine = await store.list_items(f"user:{OWNER}")
+    assert [(m.key, m.value) for m in mine] == [("login_shell", "zsh")]
+    assert [m.value for m in await store.list_items("user:someone-else")] == ["Emacs"]

@@ -12,6 +12,7 @@ export function Sidebar({
   onNew,
   onRename,
   onDelete,
+  onMemories,
   onDisconnect,
 }: {
   sessions: SessionSummary[];
@@ -21,6 +22,7 @@ export function Sidebar({
   onNew: () => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  onMemories: () => void;
   onDisconnect: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -143,8 +145,11 @@ export function Sidebar({
           );
         })}
       </ul>
-      <div className="border-t-2 border-line p-3">
-        <button type="button" className="btn btn-ghost w-full" onClick={onDisconnect}>
+      <div className="flex gap-2 border-t-2 border-line p-3">
+        <button type="button" className="btn flex-1" onClick={onMemories}>
+          Memories
+        </button>
+        <button type="button" className="btn btn-ghost flex-1" onClick={onDisconnect}>
           Disconnect
         </button>
       </div>

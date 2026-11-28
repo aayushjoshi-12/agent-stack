@@ -216,6 +216,33 @@ async def test_memories_command_keeps_edits_and_rejects_suggestions() -> None:
     assert fake.rejected == ["m1"]
 
 
+async def test_memories_command_edits_and_forgets_kept_facts() -> None:
+    from textual.widgets import Input
+
+    from agent_stack.gateways.tui.screens import MemoriesScreen
+
+    app, fake = _app()
+    fake.facts = {"editor": "Helix", "shell": "fish"}  # memories() lists shell first
+    async with app.run_test(size=(120, 40)) as pilot:
+        prompt = app.query_one("#prompt", PromptArea)
+        prompt.load_text("/memories")
+        await pilot.press("enter")
+        await _settle(pilot)
+        assert isinstance(app.screen, MemoriesScreen)
+        await pilot.press("r")  # forget shell
+        await _settle(pilot)
+        await pilot.press("e")
+        await _settle(pilot)
+        box = app.screen.query_one(Input)
+        assert box.value == "editor: Helix"
+        box.value = "editor: Zed"
+        await pilot.press("enter")
+        await _settle(pilot)
+        await pilot.press("escape")
+        await _settle(pilot)
+    assert fake.facts == {"editor": "Zed"}
+
+
 async def test_slash_gc_reports_a_dry_run_and_deletes_nothing() -> None:
     from agent_stack.persistence.gc import GcReport
 

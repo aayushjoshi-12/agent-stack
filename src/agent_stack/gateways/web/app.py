@@ -518,6 +518,31 @@ def create_app(
         except KeyError:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such pending suggestion") from None
 
+    # ── kept memories: list, edit, forget ───────────────────────────────────
+    @api.get("/memories", dependencies=auth)
+    async def memories() -> list[dict[str, str]]:
+        """The facts kept for you, newest first."""
+        rows = await application.memories(principal)
+        return [{"key": m.key, "value": m.value, "updated_at": m.updated_at} for m in rows]
+
+    @api.put("/memories/{key:path}", dependencies=auth)
+    async def edit_memory(key: str, body: MemoryBody) -> dict[str, str]:
+        """Change a kept fact's value, or (with ``key`` in the body) rename it."""
+        if body.value is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "value is required")
+        try:
+            item = await application.edit_memory(principal, key, body.value, body.key)
+        except KeyError:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such memory") from None
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
+        return {"key": item.key, "value": item.value, "updated_at": item.updated_at}
+
+    @api.delete("/memories/{key:path}", dependencies=auth, status_code=status.HTTP_204_NO_CONTENT)
+    async def forget_memory(key: str) -> None:
+        if not await application.forget_memory(principal, key):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such memory")
+
     # ── history: rewind, branches, references ────────────────────────────────
     @api.get("/sessions/{session_id}/turns", dependencies=auth)
     async def turns(session_id: str) -> list[dict[str, Any]]:

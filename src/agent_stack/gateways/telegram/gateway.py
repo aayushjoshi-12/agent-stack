@@ -67,6 +67,7 @@ _LISTING = 60  # how many recent conversations /sessions can page through
 _RECAP = 4  # messages replayed when a conversation is opened
 _MODES = ("off", "compact", "full")
 _REWIND_CHOICES = 8  # recent messages offered by /rewind
+_KEPT_SHOWN = 40  # remembered facts listed by /memories
 _COMMANDS = [
     ("new", "Start a fresh conversation"),
     ("sessions", "Browse and open conversations"),
@@ -85,7 +86,7 @@ _COMMANDS = [
     ("export", "Send this conversation as a file: /export [md|json]"),
     ("cost", "What this conversation has cost so far"),
     ("mcp", "MCP servers: state and tool counts"),
-    ("memories", "Review memories the assistant suggested keeping"),
+    ("memories", "What is remembered (forget any) and suggestions to review"),
     ("status", "Where you are and what is running"),
     ("cancel", "Stop the current run"),
     ("help", "Show this list"),
@@ -110,7 +111,7 @@ _HELP = (
     "/<skill> [request]  run a skill (type / to see them)\n"
     "/cost  what this conversation has cost (tokens and dollars)\n"
     "/mcp  the MCP servers, their state and tool counts\n"
-    "/memories  keep or reject memories the assistant suggested (when turned on)\n"
+    "/memories  what is remembered about you (forget any), and suggestions to keep or reject\n"
     "/status  where you are and what is running\n"
     "/cancel  stop the current run"
 )
@@ -197,6 +198,7 @@ class _Chat:
     tools: list[HistoryItem] = field(default_factory=list)  # snapshot behind the /tools buttons
     approvals: dict[str, tuple[str, str, int, str]] = field(default_factory=dict)
     rewind: list[LineTurn] = field(default_factory=list)  # snapshot behind the /rewind buttons
+    kept: list[str] = field(default_factory=list)  # memory keys behind the /memories buttons
 
     @property
     def busy(self) -> bool:
@@ -240,6 +242,12 @@ def _image_file(message: Mapping[str, Any]) -> tuple[str, str] | None:
 
 def _button(text: str, data: str) -> dict[str, str]:
     return {"text": text, "callback_data": data}
+
+
+def _forget_data(index: int, key: str) -> str:
+    """The key itself when it fits Telegram's 64-byte callback data, so an old list stays right."""
+    data = f"mf:{key}"
+    return data if len(data.encode()) <= 64 and not key.startswith("#") else f"mf:#{index}"
 
 
 class TelegramGateway:
@@ -945,15 +953,43 @@ class TelegramGateway:
             await self._on_rewind(chat, callback_id, message_id, data)
         elif prefix == "ms":
             await self._on_memory(chat, callback_id, message_id, data)
+        elif prefix == "mf":
+            await self._on_forget(chat, callback_id, message_id, data)
         else:
             await self._api.answer_callback_query(callback_id)
 
     # ── memory suggestions (P53) ─────────────────────────────────────────────
     async def _cmd_memories(self, chat: _Chat) -> None:
-        if self._app.memory_suggester is None:
-            await self._say(chat, "Memory suggestions are off (AGENT_STACK_MEMORY_SUGGESTIONS=on).")
-        elif not await self._offer_memories(chat, None):
-            await self._say(chat, "No memory suggestions to review.")
+        """What is remembered (with Forget buttons), then each suggestion to review."""
+        text, markup = await self._kept_memories(chat)
+        await self._say(chat, text, markup)
+        if self._app.memory_suggester is not None:
+            await self._offer_memories(chat, None)
+
+    async def _kept_memories(self, chat: _Chat) -> tuple[str, dict[str, Any] | None]:
+        items = (await self._app.memories(chat.principal))[:_KEPT_SHOWN]
+        chat.kept = [m.key for m in items]
+        if not items:
+            return "Nothing remembered yet.", None
+        lines = [f"{i}. {m.key}: {m.value[:200]}" for i, m in enumerate(items, 1)]
+        buttons = [
+            _button(f"Forget {i}", _forget_data(i - 1, m.key)) for i, m in enumerate(items, 1)
+        ]
+        rows = [buttons[i : i + 4] for i in range(0, len(buttons), 4)]
+        return "Remembered:\n" + "\n".join(lines), {"inline_keyboard": rows}
+
+    async def _on_forget(self, chat: _Chat, callback_id: str, message_id: int, data: str) -> None:
+        ref = data.split(":", 1)[1]
+        key: str | None = ref
+        if ref.startswith("#"):  # a key too long for the button: an index into the last listing
+            index = ref[1:]
+            key = chat.kept[int(index)] if index.isdigit() and int(index) < len(chat.kept) else None
+        if key is None or not await self._app.forget_memory(chat.principal, key):
+            await self._api.answer_callback_query(callback_id, "Already forgotten.")
+            return
+        await self._api.answer_callback_query(callback_id, f"Forgot {key}"[:200])
+        text, markup = await self._kept_memories(chat)
+        await self._edit(chat.chat_id, message_id, text, markup)
 
     async def _offer_memories(self, chat: _Chat, run_id: str | None) -> bool:
         """One message per pending suggestion, with Keep and Reject buttons."""

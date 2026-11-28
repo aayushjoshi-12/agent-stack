@@ -397,6 +397,7 @@ def build_application(config: AppConfig | None = None) -> Application:
         skills=skills,
         chat_index=ChatSearchIndex(db, conversation),
         mcp=mcp,
+        memory_store=memory_store,
         memory_suggester=(
             MemorySuggester(suggest_model, SuggestionStore(db), memory_store)
             if suggest_model is not None

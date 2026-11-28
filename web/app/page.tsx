@@ -7,6 +7,7 @@ import { Composer } from "@/components/Composer";
 import { Connect } from "@/components/Connect";
 import { HistoryPanel, type HistoryTab } from "@/components/HistoryPanel";
 import { Mark } from "@/components/Mark";
+import { MemoriesPanel } from "@/components/MemoriesPanel";
 import { MemorySuggestions } from "@/components/MemorySuggestions";
 import { RewindMenu, type RewindMode } from "@/components/RewindMenu";
 import { Sidebar } from "@/components/Sidebar";
@@ -101,6 +102,7 @@ export default function Page() {
   const [drawer, setDrawer] = useState(false);
   const [forkable, setForkable] = useState<{ sessionId: string; eventId: string } | null>(null);
   const [historyTab, setHistoryTab] = useState<HistoryTab | null>(null);
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
   const [draft, setDraft] = useState<{ text: string; n: number } | null>(null);
   const [filesDiffer, setFilesDiffer] = useState(false);
   const [skills, setSkills] = useState<SlashCommand[]>([]);
@@ -693,6 +695,7 @@ export default function Page() {
               })
               .catch(fail)
           }
+          onMemories={() => setMemoriesOpen(true)}
           onDisconnect={() => {
             live.detach();
             saveConn(null);
@@ -1057,6 +1060,8 @@ export default function Page() {
           onError={fail}
         />
       )}
+
+      {memoriesOpen && <MemoriesPanel conn={conn} onClose={() => setMemoriesOpen(false)} onError={fail} />}
 
       {subagent && (
         <div className="fixed inset-0 z-30 min-h-0 md:static md:z-auto">

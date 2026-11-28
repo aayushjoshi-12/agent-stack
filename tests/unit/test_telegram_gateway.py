@@ -1465,4 +1465,23 @@ async def test_memory_suggestions_come_with_keep_and_reject_buttons() -> None:
     ]
     assert api.answers[-1] == ("cb-ms:a:m1", "Already decided.")
     await _say(gateway, "/memories")
-    assert api.texts()[-1] == "No memory suggestions to review."
+    assert api.texts()[-1] == "Nothing remembered yet."
+
+
+async def test_memories_lists_kept_facts_with_forget_buttons() -> None:
+    app = FakeApplication()
+    app.facts = {"editor": "Helix", "shell": "fish", "#odd": "x", "k" * 70: "long"}
+    gateway, api = _gateway(app)
+
+    await _say(gateway, "/memories")
+    _, text, markup = api.sent[-1]
+    assert text.splitlines()[:3] == ["Remembered:", f"1. {'k' * 70}: long", "2. #odd: x"]
+    datas = [b["callback_data"] for row in markup["inline_keyboard"] for b in row]
+    assert datas == ["mf:#0", "mf:#1", "mf:shell", "mf:editor"]  # a long or odd key: by index
+
+    await gateway.handle_update(_callback("mf:shell"))
+    await gateway.handle_update(_callback("mf:#0"))
+    assert app.facts == {"editor": "Helix", "#odd": "x"}
+    assert api.edits[-1][2] == "Remembered:\n1. #odd: x\n2. editor: Helix"
+    await gateway.handle_update(_callback("mf:shell"))
+    assert api.answers[-1] == ("cb-mf:shell", "Already forgotten.")
