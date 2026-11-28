@@ -268,7 +268,7 @@ async def test_deleting_a_session_leaves_no_orphans_anywhere(tmp_path: Path) -> 
             " VALUES (?, 'c1', 't', 'ok', 'now')",
             (f"run-{sid}",),
         )
-    await memory.remember("user:u", "city", "Haridwar")
+    await memory.remember("user:u", "city", "Lisbon")
 
     await sessions.delete("gone")
 

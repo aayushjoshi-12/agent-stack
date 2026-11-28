@@ -25,9 +25,9 @@ history checks below still hold; re-run them before publishing anyway.
 - [x] **Personal paths and names** (scanned 2026-11-28, every tracked file): no home
       directories, chat IDs, tailnet names or real keys; the key-shaped strings are fake test
       values and one npm integrity hash. Two things stay by choice, decide before publishing:
-      - [ ] the author email in `pyproject.toml` (it becomes public with the repo and on PyPI);
-      - [ ] "Haridwar" as the sample city in `tests/unit/test_persistent_memory.py` and
-            `tests/unit/test_hardening.py`, if it is your real city.
+      - [x] the author email in `pyproject.toml`: kept as is, it is public with the repo
+            (owner, 2026-11-28);
+      - [x] the sample city in the memory tests: replaced with "Lisbon" (2026-11-28).
 
 ## Open: needs a real terminal
 

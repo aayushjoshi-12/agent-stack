@@ -33,12 +33,12 @@ async def test_remember_then_get_and_update_keeps_created_at(store: SqliteMemory
 
 async def test_facts_persist_across_sessions_and_restarts(tmp_path: Path) -> None:
     path = tmp_path / "agent.db"
-    await SqliteMemoryStore(SqliteDatabase(path)).remember("u1", "city", "Haridwar")
+    await SqliteMemoryStore(SqliteDatabase(path)).remember("u1", "city", "Lisbon")
 
     reopened = SqliteMemoryStore(SqliteDatabase(path))  # a fresh process, same file
 
     item = await reopened.get("u1", "city")
-    assert item is not None and item.value == "Haridwar"
+    assert item is not None and item.value == "Lisbon"
 
 
 async def test_recall_matches_any_word_ranked_and_stemmed(store: SqliteMemoryStore) -> None:
