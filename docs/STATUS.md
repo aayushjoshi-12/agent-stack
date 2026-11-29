@@ -1,12 +1,12 @@
-# Status snapshot (2026-11-27)
+# Status snapshot (2026-11-29)
 
 Where the project stands and what to do next. Written so a fresh session can pick it up
 cold. `git log` has the later truth.
 
 ## State
 
-- 856 tests, `make check` (ruff + strict mypy + pytest) green; web `npm test` (38) and
-  `npm run build` green. Optional extras: `--extra browser` (`web_screenshot`), `--extra otel`
+- Phases P00-P58 built. `make check` (ruff, strict mypy, 981 pytest, web Biome, tsc and tests)
+  green; web build green; web screenshot suite 9/9 on macOS and Linux. Optional extras: `--extra browser` (`web_screenshot`), `--extra otel`
   (tracing); without them those tests skip. Private repo, `main`. `.claude/skills/` is local only (gitignored, removed from history).
 - Run it: `agent-stack` (TUI), `agent-stack chat` (line REPL), `agent-stack telegram`
   (bot), `agent-stack audit tail`. Default model `openrouter:deepseek/deepseek-v4-pro`
@@ -50,7 +50,8 @@ conversation's own model summarises it from its real input and the summary is sa
 transcript with the files in use (P31; `AGENT_STACK_COMPACT_AT`, `off` disables); past 100% old
 tool results are cleared and then the oldest messages dropped with a note. Old chats are found by
 ranked full-text search (P32). Not built: semantic (embedding) retrieval over old chats,
-automatic memory extraction without review (P53 suggests, the user decides). Not yet run against a real model: compaction (tests only).
+automatic memory extraction without review (P53 suggests, the user decides). Compaction has run
+for real in the TUI (a subagent's context, 2026-11-27).
 ## Small model for side work
 
 - `AGENT_STACK_SMALL_MODEL` (ADR 014): the `explorer` subagent and conversation titles use a
@@ -88,10 +89,26 @@ automatic memory extraction without review (P53 suggests, the user decides). Not
 
 ## Not done
 
-- **Follow-ups from P34-P45** are drafted in `tmp/tickets/followups-P34-P39.md` (local): web cost
-  line without cache numbers, delta redaction across chunk boundaries, MCP resources/prompts
-  (`tmp/tickets/P52-followups.md`),
-  tracing of parallel tools, image downscaling and original names, and more.
+The export `missing-features-and-codebase-improvements-2026-11-27.md` is built except what is
+listed here. Each item's detail is in `tmp/tickets/` (local); finished ones there are marked
+**Done (commit)**.
+
+- **On hold or dropped by the owner:** deployment on the laptop; local-model benchmark and
+  tuning (after deployment); running commands in a container (after deployment); model routing
+  by task or cost (not decided); a cheap writer model (skipped); embedding memory (dropped).
+- **Bugs and gaps:** `RunManager.recover()` is never called, so a crashed run stays RUNNING
+  (P54); MCP reads only the first page of `tools/list`, an HTTP server's lost connection is not
+  detected, a dead server is found only by the next call (P52); a refused MCP prompt still names
+  a TUI session (P56); an empty fork leaves a session row with no folder (P50); outcome-unknown
+  tool results are not shown in the UIs (P54).
+- **Small features:** Telegram `/diff` and `/merge`, `agent-stack diff|merge`, a
+  `compare_branches` tool, export showing a merge note as a user line (P57); user-level and
+  nested rules folders, rules on search hits and shell commands, monorepo per-package
+  permissions (P55); MCP resource templates, subscriptions and argument completion, the web
+  prompt-argument hint (P56); the memory suggester sees only the last turn (P53); auto mode in a
+  subagent judges against the parent's task (P49); HTTP-date Retry-After, retry events for
+  compaction, failover for side models (P51); `.claude/CLAUDE.md` is not read.
+- **Tests:** TUI screenshot tests, more web screenshot states, free ports for parallel runs (P58).
 
 - **P24 Web gateway: done** (kept here for its notes). `agent-stack web` serves the API
   (`gateways/web/`): sessions, messages, a resumable SSE stream (`Last-Event-ID`), cancel (also
@@ -99,12 +116,12 @@ automatic memory extraction without review (P53 suggests, the user decides). Not
   and treats other principals' sessions as nonexistent. The Next.js app (`web/`, style per ADR 013)
   has live tool cards, approvals, subagent nesting, a resumable stream, fork and a stop button;
   `cd web && npm run dev` (needs `AGENT_STACK_WEB_TOKEN` entered on the connect screen). Checked in
-  a real browser at 360/768/1280/1600 px, light and dark, against the real model. No visual
-  regression suite yet.
+  a real browser at 360/768/1280/1600 px, light and dark, against the real model. Screenshot
+  tests since P58 (`npm run test:visual`).
 - **P29/P30 gaps (the phases themselves are done).** Not built, by choice: payload
   `offset` pointers into `transcript.jsonl` and a `branch_id` column (a branch is its own
   session, so `session_id` is the key; the log keeps redacted, capped event data instead of
-  offsets); branch merge/diff. (Dead-branch GC: every branch is a listed conversation, so none
+  offsets). Branch merge and diff were built in P57. (Dead-branch GC: every branch is a listed conversation, so none
   is unreachable; P50's `agent-stack gc` removes the data no session reaches.) (A TUI/Web "fork here" affordance was listed
   here as not built; it was built later with the history work: rewind pickers, branches views,
   the web History panel and "Fork a branch from here".)
@@ -112,9 +129,9 @@ automatic memory extraction without review (P53 suggests, the user decides). Not
   gives the conversation as it stood *before* that run; fork at `run.completed` to keep it.
   Branches do not copy `artifacts/` (workspace-scoped) and show up in the picker as
   "<title> (branch)". The tests that build the app need `OPENROUTER_API_KEY` set (any value).
-- **Public release** (the repo is private on purpose): README with an architecture diagram and
-  a demo recording, LICENSE, an ADR "why not just LangGraph", and a fresh scan of the whole
-  history for employer or customer names before the visibility changes.
+- **Public release** (the repo is private on purpose): MIT licence, architecture diagram and
+  privacy scan done (`docs/RELEASE.md`); left: a demo recording, an ADR "why not just
+  LangGraph", revoking the dev Telegram token.
 
 ## Verification status
 
@@ -163,7 +180,6 @@ Still unverified (do these next):
 - `.claude/CLAUDE.md` is not read as instructions (`AGENTS.md`, `CLAUDE.md` and the `.local.md`
   overlays are). Two local skills are skipped because their frontmatter name differs from their
   folder (`image-to-code-skill`, `taste-skill`).
-- Compaction (P31) has only been tested with the scripted model, not a real one.
 
 ## Decisions already made (do not relitigate)
 
