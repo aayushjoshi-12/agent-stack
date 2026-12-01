@@ -11,6 +11,7 @@ workspace root, not the process CWD, so what a run sees is a function of its wor
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 from agent_stack.context.instructions import InstructionFile, InstructionsLoader
@@ -29,6 +30,7 @@ _SKILLS_HEADER = "# Available skills"
 _SKILLS_FOOTER = "Use the load_skill tool to read a skill's instructions before using it."
 _TODOS_HEADER = "# Your todo list (kept current; tick items off with todo_complete)"
 _MEMORY_HEADER = "# Memory"
+_ENV_HEADER = "# Environment (your file tools and run_command work in this folder)"
 _MEMORY_FOOTER = "Use the read_memory_topic tool to read a topic's notes before relying on it."
 
 
@@ -73,6 +75,11 @@ class SystemPromptComposer:
         if index:
             parts.append(_memory_block(index))
 
+        # last, and only the date changes (daily), so the cached prefix holds; after a
+        # compaction the model still knows where the work is instead of guessing a path
+        parts.append(
+            f"{_ENV_HEADER}\n\nWorkspace: {self._workspace_root}\nToday: {date.today().isoformat()}"
+        )
         return tuple(parts)
 
     async def _todo_block(self) -> str | None:

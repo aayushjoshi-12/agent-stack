@@ -24,3 +24,17 @@ async def test_tool_refuses_and_can_be_unconfined(tmp_path: Path) -> None:
         {"command": "echo ok", "shell": True}
     )
     assert "ok" in allowed
+
+
+async def test_a_plain_command_runs_without_shell_and_shell_syntax_says_what_to_do(
+    tmp_path: Path,
+) -> None:
+    tool = run_command_tool(WorkspacePolicy(root=tmp_path))
+    ran = await tool.ainvoke({"command": "echo 'a && b' two"})  # split into words, quotes kept
+    assert "a && b two" in ran
+    for chained in ("pwd && ls", "ls | head", "echo hi > f", "echo $(date)", "sleep 1 &"):
+        refused = await tool.ainvoke({"command": chained})
+        assert refused.startswith("Error: this command uses shell syntax"), chained
+        assert "shell=true" in refused
+    assert not (tmp_path / "f").exists()  # nothing ran
+    assert "ok" in await tool.ainvoke({"command": "echo ok && pwd", "shell": True})

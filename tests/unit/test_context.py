@@ -149,6 +149,7 @@ def test_compaction_marker_hides_everything_before_it() -> None:
     summary, rest = after_compaction([old, first, HumanMessage(content="mid"), second, newer])
 
     assert summary is not None and summary.startswith(COMPACTION_HEADER) and "GOAL: b" in summary
+    assert "not checked facts" in summary  # the model is told to re-check its own conclusions
     assert rest == [newer]
     assert after_compaction([old, newer]) == (None, [old, newer])
     # an ordinary system message is not a marker

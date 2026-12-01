@@ -13,6 +13,7 @@ import codecs
 import contextlib
 import os
 import re
+import shlex
 import signal
 import time
 from collections.abc import Sequence
@@ -85,7 +86,18 @@ def _build_argv(command: str | Sequence[str], shell: bool) -> list[str]:
     if shell:
         script = command if isinstance(command, str) else " ".join(command)
         return [_SHELL, "-c", script]
-    return [command] if isinstance(command, str) else list(command)
+    return shlex.split(command) if isinstance(command, str) else list(command)
+
+
+def needs_shell(command: str) -> bool:
+    """True when ``command`` uses shell syntax outside quotes: chaining, pipes, redirects,
+    subshells or substitution (``&&``, ``|``, ``;``, ``>``, ``$(...)``, backticks)."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    try:
+        tokens = list(lexer)
+    except ValueError:  # an unclosed quote
+        return True
+    return not tokens or "`" in command or any(set(t) <= set("();<>|&") for t in tokens)
 
 
 def _truncate(data: bytes, limit: int) -> str:
@@ -271,8 +283,8 @@ def run_command_tool(policy: WorkspacePolicy, *, confine: bool = True) -> BaseTo
     ) -> str:
         """Run a command in the workspace and capture stdout/stderr.
 
-        No implicit shell: the command is executed directly unless ``shell=True`` is
-        passed explicitly. Prefer the dedicated tools for filesystem work — ``read_file``
+        No implicit shell: the command is split into arguments and run directly; pass
+        ``shell=True`` for shell syntax (``&&``, pipes, redirects, ``$(...)``). Prefer the dedicated tools for filesystem work — ``read_file``
         (not cat/head/tail), ``edit_file`` (not sed/awk), ``write_file`` (not echo),
         ``search_files``/``grep_files``/``list_directory`` (not find/grep/ls); they are scoped, capped, and
         easier to review. The working directory resets each call to the workspace root
@@ -281,6 +293,11 @@ def run_command_tool(policy: WorkspacePolicy, *, confine: bool = True) -> BaseTo
         ``timeout`` (reported as timed out). The agent's tool timeout caps ``timeout``: a
         longer value is cut off at the cap, with the output so far.
         """
+        if not shell and needs_shell(command):
+            return (
+                "Error: this command uses shell syntax (&&, |, ;, > or $(...)); run it again "
+                "with shell=true, or as one plain command."
+            )
         working_dir = policy.resolve(cwd)
         if confine and not policy.allow_external:
             outside = outside_paths(command, policy.root)

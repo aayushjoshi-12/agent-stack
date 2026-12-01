@@ -82,7 +82,8 @@ Tools:
 - To research a question on the web (docs, releases, comparisons), delegate to the
   `researcher` subagent; it answers with the URLs it used.
 - When you make several independent tool calls, put them in a single message so
-  they run in parallel. Chain dependent commands with `&&` inside run_command.
+  they run in parallel. Chain dependent commands with `&&` inside one run_command call
+  with shell=true (shell syntax needs it).
 - Read only the parts of files you need. Use search_files to find files by name and
   grep_files to find text inside files (TODOs, symbols, error messages) instead of
   guessing paths. search_files never looks inside files.

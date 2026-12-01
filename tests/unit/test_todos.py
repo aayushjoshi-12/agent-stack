@@ -164,4 +164,6 @@ async def test_open_todos_are_shown_in_the_system_prompt_every_call(
     assert parts[0] == "BASE"
     assert "[x] 1. write the parser" in parts[1]
     assert "[ ] 2. run the tests" in parts[1]
-    assert await composer.parts(base_prompt="BASE") == ("BASE",)  # no run, no todo block
+    parts = await composer.parts(base_prompt="BASE")
+    assert parts[0] == "BASE" and len(parts) == 2  # no run, no todo block
+    assert f"Workspace: {tmp_path}" in parts[1] and "Today: " in parts[1]  # the environment
