@@ -63,7 +63,7 @@ def test_from_env_expands_user() -> None:
 
 
 def test_default_model_is_deepseek_v4_pro_on_openrouter() -> None:
-    assert AppConfig().model == "openrouter:deepseek/deepseek-v4-pro"
+    assert AppConfig().model == "openrouter:z-ai/glm-5.3-flash"
 
 
 def test_context_window_defaults_and_is_overridable() -> None:
