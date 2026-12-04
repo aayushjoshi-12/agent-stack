@@ -613,7 +613,7 @@ async def test_another_principals_changes_look_nonexistent(tmp_path: Path) -> No
 async def test_the_built_ui_is_served_on_the_apis_own_port(tmp_path: Path) -> None:
     ui = tmp_path / "out"
     ui.mkdir()
-    (ui / "index.html").write_text("<html>agent-stack ui</html>")
+    (ui / "index.html").write_text("<html>agent-stack ui</html>", encoding="utf-8")
     application = _application(tmp_path, FakeChatModel([ai("hi")]))
     async for client in _client(application, ui_dir=ui):
         assert "agent-stack ui" in (await client.get("/")).text

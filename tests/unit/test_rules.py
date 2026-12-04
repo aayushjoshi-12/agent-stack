@@ -80,13 +80,13 @@ def test_a_rule_edited_mid_session_is_reread(tmp_path: Path) -> None:
     loader = RulesLoader(tmp_path)
     assert loader.always()[0].content == "old"
     path = tmp_path / ".claude/rules/a.md"
-    path.write_text("new")
+    path.write_text("new", encoding="utf-8")
     os.utime(path, (1, 1))
     assert loader.always()[0].content == "new"
 
 
 async def test_always_rules_join_the_instructions_block(tmp_path: Path) -> None:
-    (tmp_path / "AGENTS.md").write_text("root instructions")
+    (tmp_path / "AGENTS.md").write_text("root instructions", encoding="utf-8")
     _rule(tmp_path, ".claude/rules/style.md", "Say BANANA.")
     _rule(tmp_path, ".claude/rules/py.md", "---\npaths: ['**/*.py']\n---\nScoped only.")
     composer = SystemPromptComposer(
@@ -113,8 +113,8 @@ async def test_file_tools_show_a_matching_rule_once_per_session(
     monkeypatch.setattr(filesystem, "current_run_context", lambda: session)
     _rule(tmp_path, ".claude/rules/py.md", "---\npaths: ['src/**/*.py']\n---\nPY RULE")
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "a.py").write_text("print(1)")
-    (tmp_path / "top.txt").write_text("top")
+    (tmp_path / "src" / "a.py").write_text("print(1)", encoding="utf-8")
+    (tmp_path / "top.txt").write_text("top", encoding="utf-8")
     policy = WorkspacePolicy(tmp_path)
     tools = {t.name: t for t in filesystem_tools(policy, rules=RulesLoader(tmp_path))}
 
@@ -126,3 +126,16 @@ async def test_file_tools_show_a_matching_rule_once_per_session(
     assert await tools["read_file"].ainvoke({"path": "top.txt"}) == "top"
     session.session_id = "s2"  # a new chat sees the rule again
     assert "PY RULE" in await tools["read_file"].ainvoke({"path": "src/a.py"})
+
+
+async def test_a_rule_saved_with_windows_line_endings_keeps_its_paths(tmp_path: Path) -> None:
+    path = tmp_path / ".claude/rules/py.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"---\r\npaths: ['**/*.py']\r\n---\r\nUse httpx.\r\n")
+    (tmp_path / "AGENTS.md").write_bytes(b"# Project\r\n\r\nBe brief.\r\n")
+    loader = RulesLoader(tmp_path)
+
+    assert loader.always() == []
+    assert [r.content for r in loader.matching("a.py")] == ["Use httpx."]
+    [agents] = await InstructionsLoader().load(tmp_path, stop_at=tmp_path)
+    assert agents.content == "# Project\n\nBe brief.\n"

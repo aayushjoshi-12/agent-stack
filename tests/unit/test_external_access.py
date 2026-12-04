@@ -40,7 +40,7 @@ def test_ask_is_the_default_and_gates_outside_calls_even_for_read_tools(tmp_path
 async def test_ask_lets_the_file_tools_reach_outside_once_approved(tmp_path: Path) -> None:
     outside = tmp_path / "other"
     outside.mkdir()
-    (outside / "a.txt").write_text("secret-ish")
+    (outside / "a.txt").write_text("secret-ish", encoding="utf-8")
     workspace = tmp_path / "ws"
     workspace.mkdir()
     app = _app(workspace, AGENT_STACK_DB=str(workspace / "agent.db"))
@@ -51,7 +51,7 @@ async def test_ask_lets_the_file_tools_reach_outside_once_approved(tmp_path: Pat
 async def test_deny_refuses_both_tools_and_shell(tmp_path: Path) -> None:
     outside = tmp_path / "other"
     outside.mkdir()
-    (outside / "a.txt").write_text("x")
+    (outside / "a.txt").write_text("x", encoding="utf-8")
     workspace = tmp_path / "ws"
     workspace.mkdir()
     app = _app(

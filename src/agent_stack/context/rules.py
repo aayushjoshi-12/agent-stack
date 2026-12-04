@@ -96,7 +96,8 @@ class RulesLoader:
     def _load(self, path: Path) -> Rule | None:
         name = path.relative_to(self.root).as_posix()
         try:
-            text = path.read_bytes().decode("utf-8", errors="replace")
+            # a file saved on Windows ends its lines with \r\n (frontmatter would not match)
+            text = path.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n")
         except OSError as exc:
             _log.warning("cannot read rule %s: %s", name, exc)
             return None

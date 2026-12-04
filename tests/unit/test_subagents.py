@@ -587,8 +587,8 @@ async def test_a_subagent_is_stored_inside_its_chat_with_an_audit_record(tmp_pat
     assert child.status is RunStatus.FAILED
     assert (child.step_count, child.tool_call_count) == (1, 2)  # not 0, 0
     folder = files.session_dir(child.session_id)
-    assert folder.parent == tmp_path / "sessions" / "tui:me-1" / "subagents"
-    record = json.loads((folder / "subagent.json").read_text())
+    assert folder.parent == tmp_path / "sessions" / "tui%3Ame-1" / "subagents"
+    record = json.loads((folder / "subagent.json").read_text(encoding="utf-8"))
     assert record["run_id"] == child.id
     assert record["parent_run_id"] == handle.run_id
     assert record["task"] == "look"
@@ -599,12 +599,12 @@ async def test_a_subagent_is_stored_inside_its_chat_with_an_audit_record(tmp_pat
 
 
 def test_an_older_subagent_folder_is_still_found(tmp_path: Any) -> None:
-    from agent_stack.persistence.conversation import FileConversationStore
+    from agent_stack.persistence.conversation import FileConversationStore, folder_name
 
     files = FileConversationStore(tmp_path)
     old = "0f" * 16 + "::explorer::abc"
-    (tmp_path / "sessions" / old).mkdir(parents=True)
-    assert files.session_dir(old) == tmp_path / "sessions" / old
+    (tmp_path / "sessions" / folder_name(old)).mkdir(parents=True)
+    assert files.session_dir(old) == tmp_path / "sessions" / folder_name(old)
     assert files.session_dir("c::explorer::x::helper::y") == (
         tmp_path / "sessions" / "c" / "subagents" / "explorer-x" / "subagents" / "helper-y"
     )

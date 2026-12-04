@@ -13,7 +13,11 @@ def test_ideas_from_different_projects_share_one_inbox(tmp_path: Path) -> None:
     assert inbox.list() == ["agent-stack: local-models", "rag-pipeline: hybrid-search"]
     assert inbox.list("rag-pipeline") == ["rag-pipeline: hybrid-search"]
     assert "BM25 + vectors" in inbox.read("rag-pipeline", "hybrid-search")
-    assert (tmp_path / "ideas" / "rag-pipeline--hybrid-search.md").read_text().startswith("---\n")
+    assert (
+        (tmp_path / "ideas" / "rag-pipeline--hybrid-search.md")
+        .read_text(encoding="utf-8")
+        .startswith("---\n")
+    )
 
 
 async def test_tools_never_raise(tmp_path: Path) -> None:

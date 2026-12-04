@@ -7,6 +7,7 @@ simulation, Markdown completeness, and directory deletion.
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from agent_stack.core.session import Session
-from agent_stack.persistence.conversation import FileConversationStore
+from agent_stack.persistence.conversation import FileConversationStore, folder_name, session_id_of
 from agent_stack.persistence.serializers import message_to_record
 
 
@@ -179,3 +180,13 @@ async def test_append_via_conversation_protocol_accepts_records(
     assert records[0].content == "hello from a record"
     assert records[0].seq == 1
     assert records[0] == record
+
+
+def test_a_session_folder_has_no_colon_and_an_older_one_is_still_found(tmp_path: Path) -> None:
+    """Windows refuses ``:`` in file names, so ids are encoded; older POSIX folders still open."""
+    store = FileConversationStore(tmp_path)
+    assert store.session_dir("tui:local-user-1") == tmp_path / "sessions" / "tui%3Alocal-user-1"
+    assert session_id_of(folder_name("telegram:42-a")) == "telegram:42-a"
+    if os.name != "nt":
+        (tmp_path / "sessions" / "web:old").mkdir(parents=True)
+        assert store.session_dir("web:old") == tmp_path / "sessions" / "web:old"

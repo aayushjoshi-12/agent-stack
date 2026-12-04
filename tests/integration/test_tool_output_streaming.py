@@ -6,7 +6,7 @@ These drive real subprocesses, so they live under ``integration``.
 from __future__ import annotations
 
 import asyncio
-import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.tools.builtins.terminal import run_command, run_command_tool
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
-from tests.fakes import FakeChatModel, ai, call
+from tests.fakes import SPAWNS_A_SLEEPER, FakeChatModel, ai, call, pid_alive
 
 pytestmark = pytest.mark.integration
 
@@ -94,6 +94,11 @@ async def test_command_output_streams_as_events(tmp_workspace: Path) -> None:
     assert first.data["stream"] == "stdout"
 
 
+_FIRST_THEN_SECOND = (
+    "import time; print('first', flush=True); time.sleep(1); print('second', flush=True)"
+)
+
+
 async def test_command_emits_chunk_while_process_runs(tmp_workspace: Path) -> None:
     """A first chunk arrives while the command is still alive (not after it exits)."""
     first_chunk = asyncio.Event()
@@ -105,7 +110,7 @@ async def test_command_emits_chunk_while_process_runs(tmp_workspace: Path) -> No
 
     task = asyncio.create_task(
         run_command(
-            ["/bin/sh", "-c", "echo first; sleep 1; echo second"],
+            [sys.executable, "-c", _FIRST_THEN_SECOND],
             cwd=tmp_workspace,
             on_output=on_output,
         )
@@ -128,7 +133,7 @@ async def test_command_output_events_are_bounded(tmp_workspace: Path) -> None:
         emitted.append(text)
 
     result = await run_command(
-        ["/bin/sh", "-c", "yes aaa | head -c 100000"],
+        [sys.executable, "-c", "import sys; sys.stdout.write('aaa\\n' * 25000)"],
         cwd=tmp_workspace,
         max_bytes=cap,
         on_output=on_output,
@@ -140,23 +145,23 @@ async def test_command_output_events_are_bounded(tmp_workspace: Path) -> None:
 
 
 async def test_command_cancellation_kills_process_group(tmp_workspace: Path) -> None:
-    """Cancelling the run kills the whole child process group, not just the shell."""
+    """Cancelling the run kills everything the command started, not just the command."""
     pid_file = tmp_workspace / "pid.txt"
     task = asyncio.create_task(
-        run_command(
-            ["/bin/sh", "-c", "echo $$ > pid.txt; exec sleep 30"],
-            cwd=tmp_workspace,
-        )
+        run_command([sys.executable, "-c", SPAWNS_A_SLEEPER], cwd=tmp_workspace)
     )
-    for _ in range(100):
-        if pid_file.exists():
+    for _ in range(250):
+        if pid_file.exists() and pid_file.read_text(encoding="utf-8"):
             break
         await asyncio.sleep(0.02)
-    pgid = int(pid_file.read_text().strip())
+    grandchild = int(pid_file.read_text(encoding="utf-8"))
 
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pgid, 0)  # the group is gone
+    for _ in range(100):  # reaping is asynchronous
+        if not pid_alive(grandchild):
+            break
+        await asyncio.sleep(0.05)
+    assert not pid_alive(grandchild)

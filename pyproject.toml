@@ -70,6 +70,9 @@ markers = [
     "integration: real dependency (DB/filesystem/process) test",
     "llm: test that calls a real model provider (opt-in)",
 ]
+# with PYTHONWARNDEFAULTENCODING=1 (make check sets it) a file opened without an encoding fails:
+# on Windows that default is not UTF-8
+filterwarnings = ["error::EncodingWarning"]
 
 [build-system]
 requires = ["uv_build>=0.12.19,<0.13.0"]

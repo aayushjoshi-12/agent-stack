@@ -64,7 +64,8 @@ def _skill(root: Path, name: str, allowed: str | None) -> None:
     (root / name).mkdir(parents=True)
     line = f"allowed-tools: {allowed}\n" if allowed is not None else ""
     (root / name / "SKILL.md").write_text(
-        f"---\nname: {name}\ndescription: test skill\n{line}---\nDo the {name} thing.\n"
+        f"---\nname: {name}\ndescription: test skill\n{line}---\nDo the {name} thing.\n",
+        encoding="utf-8",
     )
 
 

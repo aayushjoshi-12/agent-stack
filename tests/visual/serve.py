@@ -163,7 +163,7 @@ def main() -> None:
     root = Path(tempfile.mkdtemp(prefix="agent-stack-visual-"))
     workspace = root / "ws"
     workspace.mkdir()
-    (workspace / "notes.md").write_text(NOTES)
+    (workspace / "notes.md").write_text(NOTES, encoding="utf-8")
     env = {
         "AGENT_STACK_WORKSPACE": str(workspace),
         "AGENT_STACK_DB": str(root / "agent.db"),

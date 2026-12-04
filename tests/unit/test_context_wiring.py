@@ -173,7 +173,7 @@ def _compacting_runtime(
 async def test_past_the_threshold_the_own_model_summarises_and_the_summary_is_saved(
     tmp_path: Path,
 ) -> None:
-    (tmp_path / "a.py").write_text("print('now')\n")
+    (tmp_path / "a.py").write_text("print('now')\n", encoding="utf-8")
     store = InMemorySessionStore()
     await store.append_messages("s1", _big_history())  # ~3k tokens against a 2k budget
     bus = RecordingBus()
@@ -245,7 +245,7 @@ async def test_compact_now_uses_the_focus_records_its_cost_and_runs_once() -> No
 
 
 async def test_files_outside_the_workspace_are_never_attached(tmp_path: Path) -> None:
-    (tmp_path / "secret.txt").write_text("TOP SECRET")
+    (tmp_path / "secret.txt").write_text("TOP SECRET", encoding="utf-8")
     workspace = tmp_path / "ws"
     workspace.mkdir()
     store = InMemorySessionStore()

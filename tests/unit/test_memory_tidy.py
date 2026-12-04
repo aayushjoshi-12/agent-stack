@@ -13,7 +13,9 @@ from tests.fakes import FakeChatModel, ai
 
 def _topic(root: Path, slug: str, body: str, updated: str) -> None:
     (root / "topics").mkdir(parents=True, exist_ok=True)
-    (root / "topics" / f"{slug}.md").write_text(f"---\nupdated: {updated}\n---\n\n{body}\n")
+    (root / "topics" / f"{slug}.md").write_text(
+        f"---\nupdated: {updated}\n---\n\n{body}\n", encoding="utf-8"
+    )
 
 
 def _memory(ws: Path) -> Path:
@@ -22,21 +24,22 @@ def _memory(ws: Path) -> Path:
     _topic(root, "preferences-user", "Uses vim.", "2026-03-01T00:00:00+00:00")
     _topic(root, "orphan", "Nobody indexed me.", "2026-01-01T00:00:00+00:00")
     (root / "MEMORY.md").write_text(
-        "# Memory\n\nUser Preference — Likes tea.\npreferences-user — Uses vim.\nGone — lost\n"
+        "# Memory\n\nUser Preference — Likes tea.\npreferences-user — Uses vim.\nGone — lost\n",
+        encoding="utf-8",
     )
     return root
 
 
 def test_dry_run_reports_and_changes_nothing(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
     root = _memory(tmp_path)
-    before = (root / "MEMORY.md").read_text()
+    before = (root / "MEMORY.md").read_text(encoding="utf-8")
     monkeypatch.setenv("AGENT_STACK_WORKSPACE", str(tmp_path))
     assert main(["memory", "tidy"]) == 0
     out = capsys.readouterr().out
     assert "Gone" in out and "orphan" in out
     assert "user-preference + preferences-user (same name)" in out
     assert "Dry run" in out
-    assert (root / "MEMORY.md").read_text() == before
+    assert (root / "MEMORY.md").read_text(encoding="utf-8") == before
     assert (root / "topics" / "preferences-user.md").exists()
 
 
@@ -65,7 +68,7 @@ async def test_apply_repairs_index_and_merges_into_the_older_topic(tmp_path: Pat
     assert "Likes tea." in prompt and "Uses vim." in prompt
     assert memory.read_topic("user-preference") == "Likes tea.\nUses vim."
     assert not (root / "topics" / "preferences-user.md").exists()
-    index = (root / "MEMORY.md").read_text()
+    index = (root / "MEMORY.md").read_text(encoding="utf-8")
     assert index.startswith("# Memory\n")
     assert "User Preference — Likes tea." in index
     assert "orphan — Nobody indexed me." in index

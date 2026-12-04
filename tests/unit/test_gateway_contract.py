@@ -64,7 +64,7 @@ def test_gateway_modules_import_only_the_contract() -> None:
     for filename in _GATEWAY_FILES:
         path = Path(filename)
         assert path.exists(), f"missing gateway module {filename}"
-        for target in _imported_agent_stack_modules(path.read_text()):
+        for target in _imported_agent_stack_modules(path.read_text(encoding="utf-8")):
             own = (
                 "agent_stack.gateways.telegram"
                 if "telegram" in filename

@@ -273,9 +273,10 @@ def rule_verdict(tool: str, args: Mapping[str, Any], root: Path) -> Advice | Non
         return None
     if tool in _PATH_TOOLS:
         full = _resolve(str(args.get("path", ".")), root)
-        if tool in _WRITE_TOOLS and any(str(full).startswith(d) for d in _SYSTEM_DIRS):
+        text = full.as_posix()  # the patterns use /; a Windows path has backslashes
+        if tool in _WRITE_TOOLS and any(text.startswith(d) for d in _SYSTEM_DIRS):
             return Advice(Verdict.DENY, "it writes into a system folder")
-        if _SENSITIVE_PATH.search(str(full)):
+        if _SENSITIVE_PATH.search(text):
             return Advice(Verdict.ASK, "it touches a credentials, shell or git-config file")
         if full.is_relative_to(root.resolve()):
             return Advice(Verdict.ALLOW, "an ordinary file inside the workspace")

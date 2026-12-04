@@ -186,13 +186,13 @@ async def test_reading_in_a_subfolder_shows_its_own_instructions_once(tmp_path: 
     from agent_stack.core.workspace import WorkspacePolicy
     from agent_stack.tools.builtins.filesystem import filesystem_tools
 
-    (tmp_path / "AGENTS.md").write_text("root rules")
+    (tmp_path / "AGENTS.md").write_text("root rules", encoding="utf-8")
     sub = tmp_path / "svc" / "api"
     sub.mkdir(parents=True)
-    (tmp_path / "svc" / "AGENTS.md").write_text("svc rules")
-    (sub / "AGENTS.md").write_text("api rules")
-    (sub / "a.py").write_text("print(1)")
-    (tmp_path / "top.txt").write_text("top")
+    (tmp_path / "svc" / "AGENTS.md").write_text("svc rules", encoding="utf-8")
+    (sub / "AGENTS.md").write_text("api rules", encoding="utf-8")
+    (sub / "a.py").write_text("print(1)", encoding="utf-8")
+    (tmp_path / "top.txt").write_text("top", encoding="utf-8")
     tools = {
         t.name: t
         for t in filesystem_tools(

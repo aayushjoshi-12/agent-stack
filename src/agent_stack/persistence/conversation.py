@@ -26,11 +26,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import quote, unquote
 
 from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
 
@@ -70,6 +72,17 @@ class ConversationStore(Protocol):
     def copy_images(self, source: str, target: str, records: Sequence[MessageRecord]) -> None: ...
 
 
+def folder_name(session_id: str) -> str:
+    """A session id as a folder name: ``:`` is encoded (``tui%3Alocal-user-1``) because Windows
+    refuses it in file names; :func:`session_id_of` reverses it."""
+    return quote(session_id, safe="")
+
+
+def session_id_of(folder: str) -> str:
+    """The session id a folder under ``sessions/`` holds."""
+    return unquote(folder)
+
+
 class FileConversationStore:
     """A :class:`ConversationStore` backed by per-session files.
 
@@ -86,11 +99,15 @@ class FileConversationStore:
     # -- ConversationStore -------------------------------------------------
 
     def session_dir(self, session_id: str) -> Path:
-        flat = self._sessions_root / session_id
-        if "::" not in session_id or flat.is_dir():  # a chat, or an older subagent folder
-            return flat
-        parent, agent, child = session_id.rsplit("::", 2)
-        return self.session_dir(parent) / "subagents" / f"{agent}-{child}"
+        encoded = self._sessions_root / folder_name(session_id)
+        # a folder from before ids were encoded is named by the bare id (never on Windows)
+        for path in (encoded, *([self._sessions_root / session_id] if os.name != "nt" else [])):
+            if path.is_dir():
+                return path
+        if "::" in session_id:  # a subagent lives inside its chat's folder
+            parent, agent, child = session_id.rsplit("::", 2)
+            return self.session_dir(parent) / "subagents" / f"{agent}-{child}"
+        return encoded
 
     def write_subagent_record(self, session_id: str, record: dict[str, Any]) -> None:
         """Write ``subagent.json`` (run ids, task, status, counts) beside a subagent's transcript."""

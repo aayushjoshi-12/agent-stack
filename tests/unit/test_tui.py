@@ -1177,7 +1177,7 @@ async def test_ctrl_t_picks_a_theme_previews_it_and_remembers_it() -> None:
         await pilot.pause()
         assert app.theme == "carbonfox"
         saved = app.application.config.home / "tui-theme"
-        assert saved.read_text().strip() == "carbonfox"
+        assert saved.read_text(encoding="utf-8").strip() == "carbonfox"
 
     again = TuiApp(app.application)  # type: ignore[arg-type]
     async with again.run_test(size=(140, 40)):

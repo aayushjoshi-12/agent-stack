@@ -118,7 +118,7 @@ def test_data_is_capped_and_redacted(tmp_path: Path) -> None:
     )
     logger.close()
 
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     assert "sk-live-secret" not in text
     assert "hunter2" not in text
 

@@ -392,7 +392,9 @@ class McpManager:
                 else:
                     self._log_dir.mkdir(parents=True, exist_ok=True)
                     errlog = files.enter_context(
-                        (self._log_dir / f"mcp-{_safe(server.name)}.log").open("a")
+                        (self._log_dir / f"mcp-{_safe(server.name)}.log").open(
+                            "a", encoding="utf-8"
+                        )
                     )
                     params = StdioServerParameters(
                         command=server.command or "", args=list(server.args), env=dict(server.env)

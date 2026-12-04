@@ -14,7 +14,7 @@ ENV = {"PATH": "/usr/bin:/bin", "PREFIX": "/data/data/com.termux/files/usr"}
 
 def test_linux_is_a_systemd_user_unit_running_serve_in_the_workspace() -> None:
     spec = service_file(WORK, HOME, ENV, platform="linux")
-    assert spec.path.name == "agent-stack.service" and "systemd/user" in str(spec.path)
+    assert spec.path.name == "agent-stack.service" and "systemd/user" in spec.path.as_posix()
     assert f"WorkingDirectory={WORK}" in spec.content
     assert f'Environment="AGENT_STACK_WORKSPACE={WORK}"' in spec.content
     assert f"ExecStart={sys.executable} -m agent_stack serve" in spec.content

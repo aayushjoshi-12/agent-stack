@@ -56,7 +56,7 @@ async def test_a_chat_started_in_one_folder_continues_from_another(
     repo = _app(tmp_path, "repo")  # the TUI, in a project
     chat = await repo.new_session("tui:local-user")
     await _say(repo, chat, "make notes")
-    assert (tmp_path / "repo" / "notes.txt").read_text() == "hi\n"
+    assert (tmp_path / "repo" / "notes.txt").read_text(encoding="utf-8") == "hi\n"
     assert not (tmp_path / "repo" / "agent.db").exists()  # the store is in home now
 
     served = _app(tmp_path, "served")  # web or Telegram, started elsewhere

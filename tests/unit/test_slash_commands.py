@@ -13,7 +13,8 @@ def _skills(tmp_path: Path) -> SkillRegistry:
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(
         "---\nname: release-notes\ndescription: Draft release notes from git history.\n---\n\n"
-        "# Release notes\nRun git log and group the changes.\n"
+        "# Release notes\nRun git log and group the changes.\n",
+        encoding="utf-8",
     )
     return SkillRegistry(SkillLoader([tmp_path / "skills"]))
 

@@ -17,7 +17,7 @@ from langchain_core.messages import HumanMessage, ToolMessage
 from agent_stack.app.application import Application
 from agent_stack.core.images import Image, block_name, decode_image, image_block
 from agent_stack.gateways.base import MessageEnvelope
-from agent_stack.persistence.conversation import FileConversationStore
+from agent_stack.persistence.conversation import FileConversationStore, folder_name
 from agent_stack.persistence.search import ChatSearchIndex
 from agent_stack.persistence.sqlite import SqliteDatabase
 from tests.fakes import FakeChatModel, ai
@@ -72,17 +72,17 @@ async def test_an_image_reaches_the_model_and_is_stored_by_reference(tmp_path: P
     assert _images_in(human.content) == [RED]  # an image block, then the text
     assert human.content[-1] == {"type": "text", "text": "what is this?"}
 
-    folder = tmp_path / "sessions" / session
+    folder = tmp_path / "sessions" / folder_name(session)
     name = block_name(image_block(RED, "image/png"))
     assert (folder / "artifacts" / str(name)).read_bytes() == RED
-    jsonl = (folder / "transcript.jsonl").read_text()
+    jsonl = (folder / "transcript.jsonl").read_text(encoding="utf-8")
     assert B64[:40] not in jsonl and "base64" not in jsonl
     first = json.loads(jsonl.splitlines()[0])
     assert first["content"] == "what is this?" and first["data"] == {
         "images": [name],
         "image_names": ["shot.png"],
     }
-    assert f"[image: {name}]" in (folder / "transcript.md").read_text()
+    assert f"[image: {name}]" in (folder / "transcript.md").read_text(encoding="utf-8")
 
 
 async def test_the_image_is_replayed_after_a_restart(tmp_path: Path) -> None:
@@ -162,7 +162,9 @@ async def test_a_tool_result_image_is_stored_and_replayed(tmp_path: Path) -> Non
     blocks = [image_block(RED, "image/png"), {"type": "text", "text": "Image file a.png"}]
     await store.append_messages("s", [ToolMessage(content=blocks, tool_call_id="t1")])
 
-    assert B64[:40] not in (tmp_path / "sessions" / "s" / "transcript.jsonl").read_text()
+    assert B64[:40] not in (tmp_path / "sessions" / "s" / "transcript.jsonl").read_text(
+        encoding="utf-8"
+    )
     (tool,) = await FileConversationStore(tmp_path).get_messages("s")
     assert tool.content == blocks
 

@@ -10,6 +10,7 @@ strict typing.
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
@@ -151,3 +152,26 @@ class FailingTool:
 
     async def ainvoke(self, args: dict[str, Any]) -> str:
         raise RuntimeError(self._message)
+
+
+def pid_alive(pid: int) -> bool:
+    """Whether a process still runs (``os.kill(pid, 0)`` would end it on Windows)."""
+    if os.name == "nt":
+        from agent_stack.persistence.sqlite import _windows_pid_alive
+
+        return _windows_pid_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+#: A Python one-liner that starts a grandchild sleeping 30 s, writes its pid to ``pid.txt``,
+#: says ``started`` and sleeps too: killing the run must end the grandchild as well.
+SPAWNS_A_SLEEPER = (
+    "import subprocess, sys, time; "
+    "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
+    "open('pid.txt', 'w', encoding='utf-8').write(str(c.pid)); "
+    "print('started', flush=True); time.sleep(30)"
+)

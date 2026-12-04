@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -23,19 +23,11 @@ from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.tools.builtins.terminal import run_command_tool
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
-from tests.fakes import FakeChatModel, SleepTool, ai, call
+from tests.fakes import SPAWNS_A_SLEEPER, FakeChatModel, SleepTool, ai, call, pid_alive
 
 
 def _call(name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"name": name, "args": args or {}, "id": "t1", "type": "tool_call"}
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 class ChattyTool:
@@ -100,21 +92,16 @@ async def test_timeout_result_carries_output_so_far() -> None:
 
 
 async def test_run_command_past_the_cap_kills_its_process_group(tmp_path: Path) -> None:
-    pid_file = tmp_path / "pid"
-    executor = ToolExecutor(
-        ToolRegistry((run_command_tool(WorkspacePolicy(tmp_path)),)), timeout_seconds=1.0
-    )
+    # the guard would refuse the interpreter's path outside the workspace; it is not under test
+    tool = run_command_tool(WorkspacePolicy(tmp_path), confine=False)
+    executor = ToolExecutor(ToolRegistry((tool,)), timeout_seconds=1.0)
 
     started = time.monotonic()
     result = await executor.execute_one(
         _call(
             "run_command",
             # the model asks for longer than the cap: the cap wins
-            {
-                "command": "echo started; sleep 999 & echo $! > pid; wait",
-                "shell": True,
-                "timeout": 999,
-            },
+            {"command": f'"{sys.executable}" -c "{SPAWNS_A_SLEEPER}"', "timeout": 999},
         )
     )
     elapsed = time.monotonic() - started
@@ -122,12 +109,12 @@ async def test_run_command_past_the_cap_kills_its_process_group(tmp_path: Path) 
     assert elapsed < 4.0  # the cap plus the SIGTERM grace, not 999 s
     content = str(result.message.content)
     assert re.search(r"timed out after 1s; output so far:\nstarted", content), content
-    sleeper = int(pid_file.read_text())
+    sleeper = int((tmp_path / "pid.txt").read_text(encoding="utf-8"))
     for _ in range(50):  # reaping is asynchronous; give the kernel a moment
-        if not _alive(sleeper):
+        if not pid_alive(sleeper):
             break
         await asyncio.sleep(0.05)
-    assert not _alive(sleeper), "the backgrounded sleep outlived the cut-off"
+    assert not pid_alive(sleeper), "the grandchild outlived the cut-off"
 
 
 async def test_no_cap_when_off() -> None:

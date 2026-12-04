@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,9 @@ class Script:
 
 
 async def _until(predicate, timeout: float = 2.0) -> None:  # type: ignore[no-untyped-def]
-    for _ in range(int(timeout / 0.01)):
+    # by the clock, not a count: on Windows a 10 ms sleep can return at once (15 ms ticks)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         if predicate():
             return
         await asyncio.sleep(0.01)

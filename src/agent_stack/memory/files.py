@@ -101,7 +101,7 @@ class MemoryIndex:
             return ""
         if len(raw) > MAX_INDEX_BYTES:
             return truncate_bytes(raw, MAX_INDEX_BYTES)
-        return raw.decode("utf-8", errors="replace").strip()
+        return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
 
     def read_topic(self, name: str) -> str:
         """Return the body of topic ``name`` (level 2); unknown topics raise."""

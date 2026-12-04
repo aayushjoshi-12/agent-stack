@@ -76,12 +76,16 @@ async def test_rewind_undoes_later_files_and_keeps_the_original_to_come_back_to(
     tmp_path: Path,
 ) -> None:
     w = await _two_turns(tmp_path)
-    assert (w.workspace / "a.txt").read_text() == "v2\n" and (w.workspace / "b.txt").exists()
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n" and (
+        w.workspace / "b.txt"
+    ).exists()
 
     branch, result = await w.app.timeline.rewind("s1", "1")  # after turn 1
 
     assert result.ok
-    assert (w.workspace / "a.txt").read_text() == "v1\n"  # put back as it was after turn 1
+    assert (w.workspace / "a.txt").read_text(
+        encoding="utf-8"
+    ) == "v1\n"  # put back as it was after turn 1
     assert not (w.workspace / "b.txt").exists()  # created later: removed
     branch_session = await w.app.get_session(branch)
     assert branch_session is not None and branch_session.branch_of == "s1"
@@ -93,20 +97,22 @@ async def test_rewind_undoes_later_files_and_keeps_the_original_to_come_back_to(
 
     back = await w.app.timeline.switch_files(branch, "s1")  # go back to the original's files
     assert back.ok
-    assert (w.workspace / "a.txt").read_text() == "v2\n" and (w.workspace / "b.txt").exists()
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n" and (
+        w.workspace / "b.txt"
+    ).exists()
 
 
 async def test_a_hand_edited_file_is_a_conflict_unless_forced(tmp_path: Path) -> None:
     w = await _two_turns(tmp_path)
-    (w.workspace / "a.txt").write_text("my own edit\n")
+    (w.workspace / "a.txt").write_text("my own edit\n", encoding="utf-8")
 
     _, result = await w.app.timeline.rewind("s1", "1")
 
     assert result.conflicts == ["a.txt"]
-    assert (w.workspace / "a.txt").read_text() == "my own edit\n"  # left alone
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "my own edit\n"  # left alone
     assert (w.workspace / "b.txt").exists()  # nothing written: no half-switched folder
     branch, forced = await w.app.timeline.rewind("s1", "1", force=True)
-    assert forced.ok and (w.workspace / "a.txt").read_text() == "v1\n"
+    assert forced.ok and (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n"
     assert not (w.workspace / "b.txt").exists()
     assert branch
 
@@ -116,7 +122,7 @@ async def test_a_path_outside_the_workspace_is_a_conflict_and_never_touched(
 ) -> None:
     w = await _two_turns(tmp_path)
     outside = tmp_path / "outside.txt"
-    outside.write_text("theirs\n")
+    outside.write_text("theirs\n", encoding="utf-8")
     # as recorded for an allowed edit outside the workspace: the full path
     await w.store.record(
         session_id="s1", run_id="r", path=str(outside), before="old\n", after="theirs\n"
@@ -125,12 +131,14 @@ async def test_a_path_outside_the_workspace_is_a_conflict_and_never_touched(
     assert await w.app.timeline.files_differ("s1") is False  # folder holds s1: no dry run
     _, result = await w.app.timeline.rewind("s1", "1")
     assert result.conflicts == [str(outside)] and result.moved == []
-    assert (w.workspace / "a.txt").read_text() == "v2\n"  # nothing written at all
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n"  # nothing written at all
 
     branch, forced = await w.app.timeline.rewind("s1", "1", force=True)
     assert forced.conflicts == [str(outside)]  # force never reaches outside the workspace
-    assert (w.workspace / "a.txt").read_text() == "v1\n" and not (w.workspace / "b.txt").exists()
-    assert outside.read_text() == "theirs\n"
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n" and not (
+        w.workspace / "b.txt"
+    ).exists()
+    assert outside.read_text(encoding="utf-8") == "theirs\n"
     assert await w.app.timeline.folder_state() == branch
     assert await w.app.timeline.files_differ("s1") is True  # dry run reports, does not raise
 
@@ -138,7 +146,9 @@ async def test_a_path_outside_the_workspace_is_a_conflict_and_never_touched(
     target = (await w.app.timeline.lineage("s1"))[0]  # code-only rewind hits the same path
     code_only = await w.app.timeline.rewind_to("s1", target, conversation=False)
     assert code_only.files.conflicts == [str(outside)] and code_only.files.moved == []
-    assert (w.workspace / "a.txt").read_text() == "v2\n" and outside.read_text() == "theirs\n"
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n" and outside.read_text(
+        encoding="utf-8"
+    ) == "theirs\n"
 
 
 async def test_rewind_without_files_leaves_the_folder_alone(tmp_path: Path) -> None:
@@ -218,7 +228,11 @@ async def test_the_command_line_drives_the_same_operations(
     assert code == 0 and "deleted b.txt" in out and "wrote a.txt" in out
     branch = out.split()[2]
     code, out = await cli("tree", branch, "--html", str(tmp_path / "t.html"))
-    assert code == 0 and "[s1]" in out and (tmp_path / "t.html").read_text().count("mermaid") >= 2
+    assert (
+        code == 0
+        and "[s1]" in out
+        and (tmp_path / "t.html").read_text(encoding="utf-8").count("mermaid") >= 2
+    )
     code, out = await cli("switch", branch, "s1")
     assert code == 0 and (w.workspace / "b.txt").exists()
     code, out = await cli("rewind", "s1", "99")
@@ -259,7 +273,9 @@ async def test_lineage_runs_through_forks_and_rewind_to_works_from_a_branch(
     # rewind to before turn 2 (conversation + code), then look at the lineage of the fork
     out = await w.app.timeline.rewind_to("s1", (await w.app.timeline.lineage("s1"))[1])
     assert out.prompt == "change a, add b" and out.files.ok
-    assert (w.workspace / "a.txt").read_text() == "v1\n" and not (w.workspace / "b.txt").exists()
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n" and not (
+        w.workspace / "b.txt"
+    ).exists()
     line = await w.app.timeline.lineage(out.session_id)
     assert [(lt.turn.user_text, lt.session_id) for lt in line] == [("make a", "s1")]
 
@@ -276,7 +292,7 @@ async def test_code_only_rewind_keeps_the_conversation_and_records_the_restore(
     target = (await w.app.timeline.lineage("s1"))[1]  # before turn 2
     out = await w.app.timeline.rewind_to("s1", target, conversation=False)
     assert out.session_id == "s1" and out.files.ok
-    assert (w.workspace / "a.txt").read_text() == "v1\n"
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n"
     entries = await w.store.entries("s1")
     assert entries[-1].run_id == "rewind" and entries[-1].after == "v1\n"
     # the conversation still has both turns
@@ -288,7 +304,7 @@ async def test_conversation_only_rewind_leaves_the_files(tmp_path: Path) -> None
     target = (await w.app.timeline.lineage("s1"))[1]
     out = await w.app.timeline.rewind_to("s1", target, code=False)
     assert out.session_id != "s1" and out.files.moved == []
-    assert (w.workspace / "a.txt").read_text() == "v2\n"
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n"
 
 
 async def test_a_conversation_without_logged_events_can_still_be_rewound(tmp_path: Path) -> None:
@@ -301,7 +317,9 @@ async def test_a_conversation_without_logged_events_can_still_be_rewound(tmp_pat
 
     out = await w.app.timeline.rewind_to("s1", (await w.app.timeline.lineage("s1"))[1])
     assert out.prompt == "change a, add b" and out.files.ok
-    assert (w.workspace / "a.txt").read_text() == "v1\n"  # code back to after turn 1
+    assert (w.workspace / "a.txt").read_text(
+        encoding="utf-8"
+    ) == "v1\n"  # code back to after turn 1
     fork = await w.app.get_session(out.session_id)
     assert fork is not None and fork.branch_of == "s1"
     assert [lt.turn.user_text for lt in await w.app.timeline.lineage(out.session_id)] == ["make a"]

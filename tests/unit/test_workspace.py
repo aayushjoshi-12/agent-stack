@@ -64,6 +64,6 @@ def test_root_must_exist_and_be_directory(tmp_path: Path) -> None:
         WorkspacePolicy(tmp_path / "missing")
 
     file_path = tmp_path / "a-file"
-    file_path.write_text("x")
+    file_path.write_text("x", encoding="utf-8")
     with pytest.raises(ConfigurationError):
         WorkspacePolicy(file_path)

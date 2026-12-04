@@ -99,7 +99,7 @@ async def test_save_export_writes_into_the_workspace_and_never_overwrites(tmp_pa
     assert first.parent == tmp_path / "ws" and first.name.startswith("read-the-config-")
     assert second.name == first.stem + "-2.md"
     assert named == tmp_path / "ws" / "out" / "chat.json"
-    assert json.loads(named.read_text())["session"]["id"] == session
+    assert json.loads(named.read_text(encoding="utf-8"))["session"]["id"] == session
 
 
 async def test_web_export_downloads_the_file(tmp_path: Path) -> None:

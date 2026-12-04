@@ -36,7 +36,7 @@ service-uninstall: ## remove that service file (prints the command that stops it
 check: ## the commit gate
 	@($(UV) run ruff check src tests && $(UV) run ruff format --check src tests) & P1=$$!; \
 	 $(UV) run mypy src & P2=$$!; \
-	 $(UV) run pytest -q tests & P3=$$!; \
+	 PYTHONWARNDEFAULTENCODING=1 $(UV) run pytest -q tests & P3=$$!; \
 	 (cd web && npm run --silent check) & P4=$$!; \
 	 wait $$P1; R1=$$?; wait $$P2; R2=$$?; wait $$P3; R3=$$?; wait $$P4; R4=$$?; \
 	 exit $$((R1 | R2 | R3 | R4))

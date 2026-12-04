@@ -57,7 +57,7 @@ async def test_double_escape_opens_the_picker_and_rewinds_code_and_conversation(
         await pilot.press("enter")  # first choice: code and conversation
         await _settle(pilot)
 
-        assert (w.workspace / "a.txt").read_text() == "v1\n"  # code put back
+        assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n"  # code put back
         assert app.tab.session_id not in (None, "s1")  # now in the fork
         assert app.tab.title != "rewound"  # the tab keeps the conversation's name
         prompt = app.query_one("#prompt", PromptArea)
@@ -91,7 +91,7 @@ async def test_escape_in_the_picker_goes_back_then_closes(tmp_path: Path) -> Non
         await pilot.press("escape")  # close
         await _settle(pilot)
         assert not isinstance(app.screen, RewindScreen)
-        assert (w.workspace / "a.txt").read_text() == "v2\n"  # nothing changed
+        assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n"  # nothing changed
 
 
 async def test_opening_the_original_warns_and_the_palette_action_restores_its_files(
@@ -106,16 +106,20 @@ async def test_opening_the_original_warns_and_the_palette_action_restores_its_fi
         await pilot.press("enter", "enter")  # rewind code + conversation
         await _settle(pilot)
         fork = app.tab.session_id
-        assert (w.workspace / "a.txt").read_text() == "v1\n" and fork != "s1"
+        assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n" and fork != "s1"
 
         await app._open_session("s1")  # as the chats picker does
         await _settle(pilot)
-        assert (w.workspace / "a.txt").read_text() == "v1\n"  # opening alone leaves files be
+        assert (w.workspace / "a.txt").read_text(
+            encoding="utf-8"
+        ) == "v1\n"  # opening alone leaves files be
         assert any("files in the folder" in n.message for n in app._notifications)
 
         await app.action_restore_files()
         await _settle(pilot)
-        assert (w.workspace / "a.txt").read_text() == "v2\n"  # now the original's state
+        assert (w.workspace / "a.txt").read_text(
+            encoding="utf-8"
+        ) == "v2\n"  # now the original's state
 
 
 async def test_branches_screen_reference_copy_and_pasting_a_reference_opens_it(

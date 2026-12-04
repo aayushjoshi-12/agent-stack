@@ -30,8 +30,8 @@ def test_file_name_is_a_slug_of_the_title_and_the_date() -> None:
 def test_an_existing_file_is_never_overwritten(tmp_path: Path) -> None:
     target = tmp_path / "chat.md"
     assert free_path(target) == target
-    target.write_text("old")
-    (tmp_path / "chat-2.md").write_text("older")
+    target.write_text("old", encoding="utf-8")
+    (tmp_path / "chat-2.md").write_text("older", encoding="utf-8")
     assert free_path(target) == tmp_path / "chat-3.md"
 
 

@@ -243,7 +243,7 @@ def test_configure_logging_writes_json_lines_once_per_file(
     configure_logging(path)  # idempotent: a second build_application must not double-log
     logging.getLogger("agent_stack.x").info("hello")
 
-    lines = path.read_text().splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["message"] == "hello"
     assert agent_logger.propagate is False  # never into a TUI's terminal
 
@@ -260,7 +260,7 @@ def test_event_logger_groups_a_subagent_under_the_root_run(
     sink.write(_event(EventType.RUN_STARTED, "grandchild", parent="child"))
     sink.write(_event(EventType.RUN_FAILED, "root", error="boom"))
 
-    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert {e["run_id"]: e["trace_id"] for e in entries} == {
         "root": "root",
         "child": "root",
@@ -347,7 +347,9 @@ async def test_no_secret_appears_in_the_audit_or_structured_log(
     await bus.publish(_event(EventType.RUN_FAILED, error=f"RuntimeError('{SECRET_KEY}')"))
     audit.close()
 
-    everything = log_path.read_text() + (tmp_path / "audit.jsonl").read_text()
+    everything = log_path.read_text(encoding="utf-8") + (tmp_path / "audit.jsonl").read_text(
+        encoding="utf-8"
+    )
     assert SECRET_KEY not in everything
     assert password not in everything
     assert read_audit(tmp_path / "audit.jsonl")  # and the logs are not simply empty

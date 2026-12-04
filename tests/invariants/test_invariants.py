@@ -291,7 +291,7 @@ async def test_inv6_every_run_ends_in_a_terminal_status_with_at_most_one_termina
 
 # 7 ── gateways never execute tools directly ───────────────────────────────────
 def _imports_and_calls(path: Path) -> tuple[set[str], set[str]]:
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     modules: set[str] = set()
     calls: set[str] = set()
     for node in ast.walk(tree):
@@ -361,7 +361,7 @@ def test_inv9_the_environment_is_read_only_where_it_is_meant_to_be() -> None:
         relative = path.relative_to(SRC).as_posix()
         if relative in _ENV_READERS:
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             reads_environ = isinstance(node, ast.Attribute) and (
                 isinstance(node.value, ast.Name)
                 and node.value.id == "os"

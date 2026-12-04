@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -1191,7 +1192,8 @@ async def test_a_conversation_deleted_while_the_bot_was_off_becomes_a_new_draft(
 ) -> None:
     state = tmp_path / "telegram.json"
     state.write_text(
-        json.dumps({str(OWNER): {"session": "gone", "title": "Old", "mode": "compact"}})
+        json.dumps({str(OWNER): {"session": "gone", "title": "Old", "mode": "compact"}}),
+        encoding="utf-8",
     )
     application = FakeApplication(events=_reply_events())
     gateway, _ = _gateway(application, settings=_settings(state_path=state))
@@ -1203,7 +1205,7 @@ async def test_a_conversation_deleted_while_the_bot_was_off_becomes_a_new_draft(
 
 async def test_a_corrupt_state_file_is_ignored(tmp_path: Any) -> None:
     state = tmp_path / "telegram.json"
-    state.write_text("{not json")
+    state.write_text("{not json", encoding="utf-8")
     application = FakeApplication(events=_reply_events())
     gateway, _ = _gateway(application, settings=_settings(state_path=state))
 
@@ -1220,7 +1222,7 @@ def test_state_path_comes_from_the_environment() -> None:
             "AGENT_STACK_TELEGRAM_STATE": "/tmp/x/state.json",
         }
     )
-    assert str(settings.state_path) == "/tmp/x/state.json"
+    assert settings.state_path == Path("/tmp/x/state.json")
 
 
 # ── cost ─────────────────────────────────────────────────────────────────────

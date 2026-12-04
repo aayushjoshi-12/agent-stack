@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from agent_stack.persistence.changes import LocalChangeStore, snapshot_dir
-from agent_stack.persistence.conversation import ConversationStore
+from agent_stack.persistence.conversation import ConversationStore, session_id_of
 from agent_stack.persistence.sqlite import SESSION_TABLES, SqliteDatabase, SqliteSessionStore
 
 __all__ = ["GRACE", "GcReport", "StorageCollector"]
@@ -108,7 +108,7 @@ class StorageCollector:
         gone = set(report.sessions)
 
         for path in sorted(self._sessions_root.iterdir()) if self._sessions_root.is_dir() else []:
-            if path.is_dir() and path.name not in seen | known:
+            if path.is_dir() and session_id_of(path.name) not in seen | known:
                 report.unindexed.append(path.name)
 
         refs = await asyncio.to_thread(self._transcript_refs, gone)

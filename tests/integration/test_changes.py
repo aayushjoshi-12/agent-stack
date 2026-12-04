@@ -129,7 +129,7 @@ async def test_an_edit_is_recorded_as_a_modification_with_the_real_diff(tmp_path
     w = _world(
         tmp_path, FakeChatModel([ai(tool_calls=[_edit("a.py", "y = 2", "y = 3")]), ai("ok")])
     )
-    (w.workspace / "a.py").write_text("x = 1\ny = 2\n")
+    (w.workspace / "a.py").write_bytes(b"x = 1\ny = 2\n")  # LF on Windows too
 
     await _run(w.app)
 
@@ -168,7 +168,7 @@ async def test_an_edit_that_is_undone_leaves_an_empty_net_diff(tmp_path: Path) -
         ]
     )
     w = _world(tmp_path, model)
-    (w.workspace / "a.txt").write_text("keep\n")
+    (w.workspace / "a.txt").write_text("keep\n", encoding="utf-8")
 
     await _run(w.app)
 
@@ -197,7 +197,7 @@ async def test_a_run_can_be_looked_at_on_its_own(tmp_path: Path) -> None:
 
 async def test_a_failed_edit_records_nothing(tmp_path: Path) -> None:
     w = _world(tmp_path, FakeChatModel([ai(tool_calls=[_edit("a.txt", "absent", "x")]), ai("ok")]))
-    (w.workspace / "a.txt").write_text("hello\n")
+    (w.workspace / "a.txt").write_text("hello\n", encoding="utf-8")
 
     await _run(w.app)
 
@@ -210,7 +210,9 @@ async def test_overwriting_a_binary_file_is_not_misreported_as_a_new_file(tmp_pa
 
     await _run(w.app)
 
-    assert (w.workspace / "logo.bin").read_text() == "text now"  # the write itself still works
+    assert (w.workspace / "logo.bin").read_text(
+        encoding="utf-8"
+    ) == "text now"  # the write itself still works
     assert await w.app.changed_files("s1") == []
 
 
@@ -235,7 +237,7 @@ async def test_a_recorder_that_fails_never_fails_the_tool(tmp_path: Path) -> Non
     with run_context(context):
         result = await tools["write_file"].ainvoke({"path": "x.txt", "content": "hi"})
 
-    assert result.startswith("Wrote") and (workspace / "x.txt").read_text() == "hi"
+    assert result.startswith("Wrote") and (workspace / "x.txt").read_text(encoding="utf-8") == "hi"
 
 
 async def test_nothing_is_recorded_outside_a_run(tmp_path: Path) -> None:

@@ -94,7 +94,7 @@ def test_the_token_estimate_counts_an_image_not_its_base64() -> None:
 def test_image_paths_finds_at_paths_and_pasted_paths(tmp_path: Path) -> None:
     (tmp_path / "shot.png").write_bytes(RED)
     (tmp_path / "My Shot.png").write_bytes(RED)
-    (tmp_path / "notes.txt").write_text("x")
+    (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
 
     rest, found = image_paths("describe @shot.png please", tmp_path)
     assert rest == "describe please" and found == [tmp_path / "shot.png"]
@@ -115,7 +115,7 @@ def test_image_paths_finds_at_paths_and_pasted_paths(tmp_path: Path) -> None:
 
 async def test_read_file_on_an_image_returns_an_image_block(tmp_path: Path) -> None:
     (tmp_path / "pic.png").write_bytes(RED)
-    (tmp_path / "fake.png").write_text("not an image")
+    (tmp_path / "fake.png").write_text("not an image", encoding="utf-8")
     executor = ToolExecutor(ToolRegistry(filesystem_tools(WorkspacePolicy(tmp_path))))
 
     result = await executor.execute_one(

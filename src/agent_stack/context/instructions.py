@@ -139,7 +139,8 @@ class InstructionsLoader:
     ) -> bytes:
         """Read ``path``, inlining ``@file.md`` lines that stay inside ``boundary``."""
         try:
-            text = path.read_bytes().decode("utf-8", errors="replace")
+            # a file saved on Windows ends its lines with \r\n
+            text = path.read_bytes().decode("utf-8", errors="replace").replace("\r\n", "\n")
         except OSError as exc:
             raise InstructionsError(f"cannot read instruction file {path}: {exc}") from exc
         seen = seen | {path.resolve()}

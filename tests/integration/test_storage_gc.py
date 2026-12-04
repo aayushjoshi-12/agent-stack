@@ -123,8 +123,8 @@ async def test_delete_then_gc_leaves_no_orphan_files_or_rows(world: World) -> No
     snapshots = world.folders.parents[1] / "changes"
     stray = snapshots / "nobody-12345678"
     stray.mkdir()
-    (stray / "snap").write_text("old")
-    (world.artifacts.root / ".tmp-crashed").write_text("half")
+    (stray / "snap").write_text("old", encoding="utf-8")
+    (world.artifacts.root / ".tmp-crashed").write_text("half", encoding="utf-8")
 
     await world.sessions.delete("doomed")
     await world.changes.delete_session("doomed")
@@ -189,7 +189,7 @@ def test_cli_gc_is_a_dry_run_unless_applied(
     monkeypatch.delenv("AGENT_STACK_DB", raising=False)
     old = tmp_path / "home" / "artifacts" / "0123456789abcdef0123456789abcdef.txt"
     old.parent.mkdir(parents=True)
-    old.write_text("orphan")
+    old.write_text("orphan", encoding="utf-8")
     stamp = (datetime.now(UTC) - timedelta(days=3)).timestamp()
     os.utime(old, (stamp, stamp))
 

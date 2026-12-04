@@ -27,7 +27,7 @@ async def test_write_then_read_round_trip(tmp_workspace: Path) -> None:
 
     await tools["write_file"].ainvoke({"path": "notes/a.txt", "content": "hello\nworld"})
 
-    assert (tmp_workspace / "notes" / "a.txt").read_text() == "hello\nworld"
+    assert (tmp_workspace / "notes" / "a.txt").read_text(encoding="utf-8") == "hello\nworld"
     assert await tools["read_file"].ainvoke({"path": "notes/a.txt"}) == "hello\nworld"
 
 
@@ -46,7 +46,7 @@ async def test_edit_file_replaces_text(tmp_workspace: Path) -> None:
 
     message = await tools["edit_file"].ainvoke({"path": "a.txt", "old": "world", "new": "there"})
 
-    assert (tmp_workspace / "a.txt").read_text() == "hello there"
+    assert (tmp_workspace / "a.txt").read_text(encoding="utf-8") == "hello there"
     assert "Edited" in message
 
 
@@ -71,7 +71,7 @@ async def test_search_files_finds_matches(tmp_workspace: Path) -> None:
 async def test_read_file_outside_workspace_rejected(tmp_path: Path, tmp_workspace: Path) -> None:
     tools = _tools(tmp_workspace)
     outside = tmp_path / "outside.txt"
-    outside.write_text("secret")
+    outside.write_text("secret", encoding="utf-8")
 
     with pytest.raises(WorkspaceEscapeError):
         await tools["read_file"].ainvoke({"path": "../outside.txt"})
@@ -99,7 +99,7 @@ def _tree(root: Path, files: dict[str, str | bytes]) -> None:
         if isinstance(content, bytes):
             target.write_bytes(content)
         else:
-            target.write_text(content)
+            target.write_text(content, encoding="utf-8")
 
 
 async def _grep(root: Path, pattern: str, **kwargs: object) -> str:
@@ -210,7 +210,7 @@ async def test_grep_cannot_leave_the_workspace_or_follow_links_out(
 ) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
-    (outside / "secret.txt").write_text("needle outside\n")
+    (outside / "secret.txt").write_text("needle outside\n", encoding="utf-8")
     _tree(tmp_workspace, {"inside.txt": "needle inside\n"})
     (tmp_workspace / "link_dir").symlink_to(outside, target_is_directory=True)
     (tmp_workspace / "link_file.txt").symlink_to(outside / "secret.txt")

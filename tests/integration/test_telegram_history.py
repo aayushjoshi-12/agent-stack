@@ -53,7 +53,7 @@ async def test_rewind_walks_buttons_restores_code_and_returns_the_message(
     assert "Restore what?" in api.edits[-1][2]
     await gateway.handle_update(_callback("rm:1:b"))  # code and conversation
 
-    assert (w.workspace / "a.txt").read_text() == "v1\n"
+    assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n"
     assert gateway._chats[OWNER].session != original
     assert "1 file(s) restored" in api.edits[-1][2]
     assert api.texts()[-1] == "change a"  # the rewound message, ready to resend
@@ -77,7 +77,9 @@ async def test_branches_ref_and_files(tmp_path: Path) -> None:
     assert "/files" in api.texts()[-1]
 
     await gateway.handle_update(_message("/files"))  # put that point's files in the folder
-    assert (w.workspace / "a.txt").read_text() == "v2\n"  # the reference was to the last turn
+    assert (w.workspace / "a.txt").read_text(
+        encoding="utf-8"
+    ) == "v2\n"  # the reference was to the last turn
 
     await gateway.handle_update(_message("/branches"))
     assert "<pre>" in api.sent[-1][1] and "+1 file" in api.sent[-1][1]
@@ -99,7 +101,8 @@ async def test_skills_join_the_command_menu_and_run_with_underscores(tmp_path: P
     folder = tmp_path / "skills" / "release-notes"
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(
-        "---\nname: release-notes\ndescription: Draft release notes.\n---\nGroup the changes.\n"
+        "---\nname: release-notes\ndescription: Draft release notes.\n---\nGroup the changes.\n",
+        encoding="utf-8",
     )
     w.app.skills = SkillRegistry(SkillLoader([tmp_path / "skills"]))
     menu = dict(gateway._command_menu())

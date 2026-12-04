@@ -23,7 +23,7 @@ from agent_stack.approval.auto import rule_verdict
 from agent_stack.gateways.base import MessageEnvelope
 from agent_stack.gateways.cli import run_cli
 from agent_stack.tools.mcp import McpServerConfig, _parse, load_mcp_config
-from tests.fakes import FakeChatModel, ai, call
+from tests.fakes import FakeChatModel, ai, call, pid_alive
 
 pytestmark = pytest.mark.integration
 
@@ -231,11 +231,13 @@ def _tool(app: Application, name: str) -> BaseTool:
     return next(t for t in app.agent.tools if t.name == name)
 
 
+#: Windows has no SIGKILL; os.kill with SIGTERM there is TerminateProcess, just as abrupt.
+_HARD_KILL = getattr(signal, "SIGKILL", signal.SIGTERM)
+
+
 async def _gone(pid: int) -> bool:
     for _ in range(50):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if not pid_alive(pid):
             return True
         await asyncio.sleep(0.1)
     return False
@@ -255,7 +257,7 @@ async def test_a_killed_server_is_restarted_on_the_next_call(tmp_path: Path) -> 
     try:
         await app.start_mcp()
         pid = int(await _tool(app, "mcp__test__pid").ainvoke({}))
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, _HARD_KILL)
         assert await _gone(pid)
         with pytest.raises(RuntimeError, match="restarted on the next call"):
             await _tool(app, "mcp__test__add").ainvoke({"a": 1, "b": 2})
@@ -275,7 +277,7 @@ async def test_restarts_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     app = _app(tmp_path, {"test": _server(tmp_path, trusted=True)})
     try:
         await app.start_mcp()
-        os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), signal.SIGKILL)
+        os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), _HARD_KILL)
         with pytest.raises(RuntimeError, match="restarted on the next call"):
             await _tool(app, "mcp__test__pid").ainvoke({})
         with pytest.raises(RuntimeError, match="not restarted again"):
@@ -294,7 +296,7 @@ async def test_a_server_that_crashes_now_and_then_keeps_being_restarted(
     try:
         await app.start_mcp()
         for _ in range(3):  # three restarts in all, each followed by a successful call
-            os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), signal.SIGKILL)
+            os.kill(int(await _tool(app, "mcp__test__pid").ainvoke({})), _HARD_KILL)
             with pytest.raises(RuntimeError, match="restarted on the next call"):
                 await _tool(app, "mcp__test__add").ainvoke({"a": 1, "b": 2})
             assert await _tool(app, "mcp__test__add").ainvoke({"a": 1, "b": 2}) == "sum=3"
@@ -313,7 +315,7 @@ async def test_a_crash_looping_server_is_still_given_up(
         await app.start_mcp()
         pid = int(await _tool(app, "mcp__test__pid").ainvoke({}))
         (tmp_path / "crash").touch()  # from now on the server dies as it starts
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, _HARD_KILL)
         with pytest.raises(RuntimeError, match="restarted on the next call"):
             await _tool(app, "mcp__test__pid").ainvoke({})
         for _ in range(2):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import time
 from pathlib import Path
 
@@ -21,7 +23,9 @@ pytestmark = pytest.mark.integration
 async def test_command_cwd_preserved(tmp_workspace: Path) -> None:
     policy = WorkspacePolicy(tmp_workspace)
 
-    result = await run_command(["pwd"], cwd=policy.root)
+    result = await run_command(
+        [sys.executable, "-c", "import os; print(os.getcwd())"], cwd=policy.root
+    )
 
     assert result.exit_code == 0
     assert result.stdout.strip() == str(policy.root)
@@ -32,7 +36,8 @@ async def test_command_env_is_filtered(
 ) -> None:
     monkeypatch.setenv("AGENT_STACK_SECRET", "leaked")
 
-    result = await run_command(["env"], cwd=tmp_workspace)
+    script = "import os; print('\\n'.join(f'{k}={v}' for k, v in os.environ.items()))"
+    result = await run_command([sys.executable, "-c", script], cwd=tmp_workspace)
 
     assert result.exit_code == 0
     assert "AGENT_STACK_SECRET" not in result.stdout
@@ -58,9 +63,10 @@ async def test_command_exit_code(tmp_workspace: Path) -> None:
 
 
 async def test_command_output_capped(tmp_workspace: Path) -> None:
-    (tmp_workspace / "big.txt").write_text("a" * (MAX_STREAM_BYTES * 4))
+    (tmp_workspace / "big.txt").write_text("a" * (MAX_STREAM_BYTES * 4), encoding="utf-8")
 
-    result = await run_command(["cat", "big.txt"], cwd=tmp_workspace)
+    script = "import sys; sys.stdout.write(open('big.txt', encoding='utf-8').read())"
+    result = await run_command([sys.executable, "-c", script], cwd=tmp_workspace)
 
     assert result.exit_code == 0
     assert result.stdout.endswith(TRUNCATION_MARKER)
@@ -71,6 +77,9 @@ async def test_run_command_tool_defaults_cwd_to_workspace(tmp_workspace: Path) -
     policy = WorkspacePolicy(tmp_workspace)
     tool = run_command_tool(policy)
 
-    rendered = await tool.ainvoke({"command": "pwd"})
+    # cmd.exe's bare cd prints the current folder, as pwd does
+    rendered = await tool.ainvoke(
+        {"command": "cd", "shell": True} if os.name == "nt" else {"command": "pwd"}
+    )
 
     assert str(policy.root) in rendered

@@ -290,6 +290,8 @@ async def run_command(
 
     if read_task in done:
         stdout_bytes, stderr_bytes = read_task.result()
+        # the pipes closing does not set the exit code (on Windows it is still None here)
+        await process.wait()
     else:
         timed_out = True
         await _kill_process_group(process)
@@ -331,7 +333,7 @@ def outside_paths(command: str, root: Path) -> list[str]:
     found: list[str] = []
     for token in _PATH_TOKEN_RE.findall(command):
         path = Path(token).expanduser()
-        text = str(path)
+        text = path.as_posix()  # the prefixes use /; a Windows path has backslashes
         if text == "/":
             found.append(token)
             continue

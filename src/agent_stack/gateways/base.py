@@ -104,7 +104,8 @@ def format_when(iso: str | None, *, now: datetime | None = None) -> str:
         return f"today {clock}"
     if days == 1:
         return f"yesterday {clock}"
-    day = when.strftime("%-d %b") + ("" if when.year == current.year else f" {when.year}")
+    # %-d (no leading zero) is not portable: Windows refuses it
+    day = f"{when.day} {when:%b}" + ("" if when.year == current.year else f" {when.year}")
     return f"{day} {clock}"
 
 
@@ -236,6 +237,8 @@ class HistoryItem:
 IMAGE_MARK_RE = re.compile(r"\[Image #(\d+)\]")
 #: Where a dropped image path with unescaped spaces may end (``/T/Screenshot 1.40.27.png``).
 _IMAGE_END_RE = re.compile(r"\.(?:png|jpe?g|webp|gif)(?=\s|$)", re.IGNORECASE)
+#: Where a pasted absolute path starts: ``/``, ``~``, or a Windows drive (``C:\\`` or ``C:/``).
+_ABSOLUTE_RE = re.compile(r"[/~]|[A-Za-z]:[\\/]")
 #: A prompt token that may name a file: ``@path``, a quoted path, or one with ``\ `` escapes.
 _PATH_TOKEN_RE = re.compile(r"""(?<!\S)(@?)(?:'([^']+)'|"([^"]+)"|((?:\\ |\S)+))""")
 
@@ -252,7 +255,7 @@ def image_paths(text: str, base: Path | None = None) -> tuple[str, list[Path]]:
     def take(match: re.Match[str]) -> str:
         at, *raw = match.groups()
         name = next(g for g in raw if g is not None).replace("\\ ", " ")
-        if not name.lower().endswith(IMAGE_SUFFIXES) or not (at or name.startswith(("/", "~"))):
+        if not name.lower().endswith(IMAGE_SUFFIXES) or not (at or _ABSOLUTE_RE.match(name)):
             return match.group(0)
         path = Path(name).expanduser()
         if not path.is_absolute():
@@ -268,10 +271,10 @@ def image_paths(text: str, base: Path | None = None) -> tuple[str, list[Path]]:
 
 def _spaced_paths(text: str, found: list[Path]) -> str:
     """Take out absolute image paths pasted with bare spaces (terminals drop files like that):
-    from each ``/`` or ``~`` that starts a word, the shortest stretch to an image suffix that
+    from each ``/``, ``~`` or drive that starts a word, the shortest stretch to an image suffix that
     names an existing file."""
     out, at = [], 0
-    for start in (m.start() for m in re.finditer(r"(?<!\S)[/~]", text)):
+    for start in (m.start() for m in re.finditer(rf"(?<!\S)(?:{_ABSOLUTE_RE.pattern})", text)):
         if start < at:
             continue
         for end in _IMAGE_END_RE.finditer(text, start):

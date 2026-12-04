@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -42,13 +43,14 @@ async def test_a_plain_command_runs_without_shell_and_shell_syntax_says_what_to_
     assert "ok" in await tool.ainvoke({"command": "echo ok && pwd", "shell": True})
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows runs scripts with cmd.exe, not sh")
 def test_the_shell_is_found_on_path_and_named_in_the_platform_line(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from agent_stack.tools.builtins import terminal
 
     sh = tmp_path / "sh"
-    sh.write_text("#!/bin/sh\n")
+    sh.write_text("#!/bin/sh\n", encoding="utf-8")
     sh.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))  # Termux keeps sh under $PREFIX/bin, not /bin
     assert terminal.shell_command() == [str(sh), "-c"]

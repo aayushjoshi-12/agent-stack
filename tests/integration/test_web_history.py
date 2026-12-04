@@ -57,7 +57,7 @@ async def test_turns_rewind_tree_and_file_endpoints(tmp_path: Path) -> None:
         result = done.json()
         assert result["prompt"] == "change a" and result["session_id"] != "s1"
         assert result["files"]["moved"] == [{"path": "a.txt", "action": "wrote"}]
-        assert (w.workspace / "a.txt").read_text() == "v1\n"
+        assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v1\n"
 
         fork = result["session_id"]
         tree = (await client.get(f"/sessions/{fork}/tree", headers=HEADERS)).json()
@@ -67,7 +67,7 @@ async def test_turns_rewind_tree_and_file_endpoints(tmp_path: Path) -> None:
         assert status_ == {"differs": True}  # the folder holds the fork's files
         restored = (await client.post("/sessions/s1/files/restore", headers=HEADERS)).json()
         assert restored["moved"] == [{"path": "a.txt", "action": "wrote"}]
-        assert (w.workspace / "a.txt").read_text() == "v2\n"
+        assert (w.workspace / "a.txt").read_text(encoding="utf-8") == "v2\n"
         assert (await client.get("/sessions/s1/files/status", headers=HEADERS)).json() == {
             "differs": False
         }
@@ -112,7 +112,8 @@ async def test_commands_and_approval_mode_endpoints(tmp_path: Path) -> None:
     folder = tmp_path / "skills" / "release-notes"
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(
-        "---\nname: release-notes\ndescription: Draft release notes.\n---\nGroup the changes.\n"
+        "---\nname: release-notes\ndescription: Draft release notes.\n---\nGroup the changes.\n",
+        encoding="utf-8",
     )
     w.app.skills = SkillRegistry(SkillLoader([tmp_path / "skills"]))
     w.app.approval_mode = ApprovalMode("ask")
