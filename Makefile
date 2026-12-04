@@ -3,8 +3,10 @@
 .DEFAULT_GOAL := help
 
 UV ?= uv
-# The folder `serve` and the service work in; a parent of your projects (make service WORKSPACE=~/work)
-WORKSPACE ?= $(CURDIR)
+# The folder `serve` and the service work in (make service WORKSPACE=~/work); unset, they use
+# ~/.agent-stack/workspace
+WORKSPACE ?=
+RUN_SERVER = $(if $(WORKSPACE),AGENT_STACK_WORKSPACE=$(WORKSPACE) )$(UV) run --project $(CURDIR) agent-stack
 
 # A target with a trailing `## description` shows up here.
 help: ## show this list
@@ -20,14 +22,14 @@ install-tool: ## put agent-stack on PATH (editable)
 web-static: ## build the web UI that `serve` hands out (web/out)
 	cd web && npm ci && npm run --silent build:static
 
-serve: web-static ## run web and Telegram in the foreground, in WORKSPACE
-	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack serve
+serve: web-static ## run web and Telegram in the foreground (WORKSPACE, or ~/.agent-stack/workspace)
+	$(RUN_SERVER) serve
 
-service: web-static ## start `serve` at login/boot (systemd, launchd, Termux, Windows), in WORKSPACE
-	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack service install
+service: web-static ## start `serve` at login/boot (systemd, launchd, Termux, Windows)
+	$(RUN_SERVER) service install
 
 service-uninstall: ## remove that service file (prints the command that stops it first)
-	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack service uninstall
+	$(RUN_SERVER) service uninstall
 
 # The commit gate, run concurrently: ruff (lint and format check), strict mypy, pytest, and the
 # web's Biome, tsc and tests.

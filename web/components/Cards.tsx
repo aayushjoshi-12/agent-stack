@@ -229,14 +229,9 @@ export function AssistantBubble({
           <span className="inline-block h-3 w-3 bg-blue" aria-hidden />
           agent
         </div>
-        {/* while it streams, plain text: Markdown is parsed once, on the final message */}
-        {streaming ? (
-          <p className="whitespace-pre-wrap" aria-busy>
-            {text}
-          </p>
-        ) : (
-          <Markdown text={text} />
-        )}
+        <div aria-busy={streaming || undefined}>
+          <Markdown text={text} streaming={streaming} />
+        </div>
       </section>
     </Indent>
   );
@@ -319,6 +314,58 @@ export function FailureCard({ text }: { text: string }) {
     <div className="box-flat flex gap-3 border-red bg-surface p-3" role="alert">
       <Mark kind="failed" />
       <p className="code break-all text-red">{text}</p>
+    </div>
+  );
+}
+
+const ICONS = {
+  copy: (
+    <>
+      <rect x="9" y="9" width="12" height="12" />
+      <path d="M5 15H3V3h12v2" />
+    </>
+  ),
+  copied: <path d="M4 12l5 5L20 6" />,
+  fork: (
+    <>
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="18" cy="5" r="2" />
+      <circle cx="12" cy="19" r="2" />
+      <path d="M6 7v2a3 3 0 003 3h6a3 3 0 003-3V7M12 12v5" />
+    </>
+  ),
+};
+
+function IconButton({ icon, label, onClick }: { icon: keyof typeof ICONS; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn-icon" aria-label={label} title={label} onClick={onClick}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+        {ICONS[icon]}
+      </svg>
+    </button>
+  );
+}
+
+/** Under a finished reply: copy its Markdown, and (on the latest one) fork a branch from it. */
+export function MessageActions({ text, onFork }: { text: string; onFork?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard can be unavailable (insecure context, e.g. plain http over Tailscale)
+    }
+  };
+  return (
+    <div className="flex gap-2">
+      <IconButton
+        icon={copied ? "copied" : "copy"}
+        label={copied ? "Copied" : "Copy reply"}
+        onClick={() => void copy()}
+      />
+      {onFork && <IconButton icon="fork" label="Fork a branch from here" onClick={onFork} />}
     </div>
   );
 }

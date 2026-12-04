@@ -20,7 +20,12 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  * Follows one run (and the subagent runs it spawns) over SSE. A dropped connection is retried
  * from the last sequence seen per run, so the transcript never loses or repeats an event.
  */
-export function useLive(conn: Conn | null, onFinished: (phase: RunPhase) => void, onFatal: (e: Error) => void) {
+export function useLive(
+  conn: Conn | null,
+  // the completed event's id comes along: the caller's render has not seen it yet
+  onFinished: (phase: RunPhase, completedEventId: string | null) => void,
+  onFatal: (e: Error) => void,
+) {
   const [state, setState] = useState<LiveState>(emptyLive);
   const stateRef = useRef<LiveState>(state);
   const aborts = useRef<Map<string, AbortController>>(new Map());
@@ -89,7 +94,8 @@ export function useLive(conn: Conn | null, onFinished: (phase: RunPhase) => void
           backoff = Math.min(backoff * 2, 8000);
         }
         aborts.current.delete(runId);
-        if (isRoot && !signal.aborted) callbacks.current.onFinished(stateRef.current.phase);
+        if (isRoot && !signal.aborted)
+          callbacks.current.onFinished(stateRef.current.phase, stateRef.current.completedEventId);
       })();
     },
     [conn, commit],

@@ -169,6 +169,13 @@ body {
   background: var(--yellow);
   color: var(--on-yellow);
 }
+.btn-icon {
+  min-height: 2rem;
+  width: 2rem;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
 .btn-ghost {
   box-shadow: none;
   background: transparent;

@@ -16,6 +16,7 @@ def test_linux_is_a_systemd_user_unit_running_serve_in_the_workspace() -> None:
     spec = service_file(WORK, HOME, ENV, platform="linux")
     assert spec.path.name == "agent-stack.service" and "systemd/user" in str(spec.path)
     assert f"WorkingDirectory={WORK}" in spec.content
+    assert f'Environment="AGENT_STACK_WORKSPACE={WORK}"' in spec.content
     assert f"ExecStart={sys.executable} -m agent_stack serve" in spec.content
     assert any("enable-linger" in line for line in spec.enable)
 
@@ -26,6 +27,7 @@ def test_macos_is_a_launchd_agent_that_keeps_this_path() -> None:
     assert plist["ProgramArguments"] == [sys.executable, "-m", "agent_stack", "serve"]
     assert plist["WorkingDirectory"] == str(WORK) and plist["RunAtLoad"]
     assert plist["EnvironmentVariables"]["PATH"] == "/usr/bin:/bin"
+    assert plist["EnvironmentVariables"]["AGENT_STACK_WORKSPACE"] == str(WORK)
 
 
 def test_termux_is_an_executable_run_script_under_prefix() -> None:

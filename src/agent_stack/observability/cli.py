@@ -135,6 +135,21 @@ def _run_once(prompt: str, yes: bool) -> int:
     return asyncio.run(run_once(build_application(), text, approve_all=yes))
 
 
+def _server_workspace() -> Path:
+    """Where web, Telegram and ``serve`` work: ``AGENT_STACK_WORKSPACE``, or a folder of their
+    own in the home (``~/.agent-stack/workspace``), never the folder they were started from.
+    Not the home itself: it holds the database, the transcripts and the secrets in ``.env``."""
+    import os
+
+    from agent_stack.app.config import AppConfig
+
+    raw = os.environ.get("AGENT_STACK_WORKSPACE")
+    workspace = Path(raw).expanduser() if raw else AppConfig.from_env().home / "workspace"
+    workspace.mkdir(parents=True, exist_ok=True)
+    os.environ["AGENT_STACK_WORKSPACE"] = str(workspace)
+    return workspace
+
+
 def _run_telegram() -> int:
     import os
     from dataclasses import replace
@@ -147,6 +162,7 @@ def _run_telegram() -> int:
     except TelegramConfigError as exc:
         print(f"telegram: {exc}", file=sys.stderr)
         return 2
+    _server_workspace()
     application = build_application()
     if settings.state_path is None:  # remember each chat's open conversation across restarts
         settings = replace(settings, state_path=application.config.home / "telegram_state.json")
@@ -165,6 +181,7 @@ def _run_web() -> int:
     except WebConfigError as exc:
         print(f"web: {exc}", file=sys.stderr)
         return 2
+    _server_workspace()
     run_web(build_application(), settings)
     return 0
 
@@ -195,6 +212,7 @@ def _run_serve() -> int:
             file=sys.stderr,
         )
         return 2
+    workspace = _server_workspace()
     application = build_application()
     if telegram is not None and telegram.state_path is None:
         telegram = replace(telegram, state_path=application.config.home / "telegram_state.json")
@@ -204,6 +222,7 @@ def _run_serve() -> int:
         print(f"web: {ui} at {where}", file=sys.stderr)
     if telegram is not None:
         print("telegram: on", file=sys.stderr)
+    print(f"workspace: {workspace}", file=sys.stderr)
     import asyncio
 
     with contextlib.suppress(KeyboardInterrupt):
@@ -212,13 +231,14 @@ def _run_serve() -> int:
 
 
 def _service(action: str) -> int:
+    import os
+
     from agent_stack.app.config import AppConfig
     from agent_stack.app.service import service_file
 
+    workspace = _server_workspace().resolve()
     config = AppConfig.from_env()
-    import os
-
-    spec = service_file(config.workspace.resolve(), config.home, os.environ)
+    spec = service_file(workspace, config.home, os.environ)
     if action == "show":
         print(f"# {spec.path} ({spec.platform})\n{spec.content}")
         return 0

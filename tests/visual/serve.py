@@ -87,7 +87,12 @@ def answer(messages: list[BaseMessage]) -> AIMessage:
         )
         return _reply(tool_calls=[_call("_Suggestions", {"memories": memories}, 0)])
 
-    last = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+    # the user's latest words: not the runtime's time and todo note that ends every call (P61)
+    last = max(
+        i
+        for i, m in enumerate(messages)
+        if isinstance(m, HumanMessage) and not _text(m).startswith(RUNTIME_NOTE)
+    )
     ask = _text(messages[last]).lower()
     step = sum(isinstance(m, ToolMessage) for m in messages[last:])
     if "markdown" in ask:
@@ -110,6 +115,10 @@ def answer(messages: list[BaseMessage]) -> AIMessage:
     return _reply("Done.")
 
 
+#: How the runtime's time and todo note starts (P61); it ends every call and is not the user.
+RUNTIME_NOTE = "[Kept current by the runtime"
+
+
 class ScriptedModel(BaseChatModel):
     """A real chat model (so ``with_structured_output`` runs LangChain's own parsing)."""
 
@@ -126,7 +135,11 @@ class ScriptedModel(BaseChatModel):
     async def _agenerate(
         self, messages: list[BaseMessage], *args: Any, **kwargs: Any
     ) -> ChatResult:
-        human = [m for m in messages if isinstance(m, HumanMessage)]
+        human = [
+            m
+            for m in messages
+            if isinstance(m, HumanMessage) and not _text(m).startswith(RUNTIME_NOTE)
+        ]
         side_call = _text(messages[0]).startswith("You suggest facts")
         if human and "hold" in _text(human[-1]).lower() and not side_call:
             await asyncio.sleep(3600)  # a run that keeps working until it is stopped

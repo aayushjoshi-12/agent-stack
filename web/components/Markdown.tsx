@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, type ReactNode, useState } from "react";
+import { Children, isValidElement, type ReactNode, useDeferredValue, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -108,15 +108,25 @@ const components: Components = {
   },
 };
 
-export function Markdown({ text }: { text: string }) {
+/** While a reply streams, Mermaid waits for the whole diagram: half a chart does not parse. */
+const streamingComponents: Components = {
+  ...components,
+  pre: ({ children }) => <pre className="code box-flat my-3 overflow-x-auto bg-sunk p-3">{children}</pre>,
+};
+
+/** Renders Markdown. ``streaming``: the text is still growing, so it is parsed as it comes
+ * (deferred, so typing and scrolling stay smooth), without highlighting or diagrams until the
+ * final message. */
+export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const shown = useDeferredValue(text);
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]}
-        components={components}
+        rehypePlugins={streaming ? [] : [[rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+        components={streaming ? streamingComponents : components}
       >
-        {text}
+        {streaming ? shown : text}
       </ReactMarkdown>
     </div>
   );

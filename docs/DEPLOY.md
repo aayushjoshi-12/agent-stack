@@ -19,9 +19,10 @@ process. `agent-stack service install` makes it start at login or boot. Conversa
    not yet tried on a phone). With Node 20+, build the UI with
    `cd web && npm ci && npm run build:static`. On a phone, build it on another machine and copy
    `web/out/` across, or point `AGENT_STACK_WEB_UI` at it.
-2. **Pick the folder it works in.** Use a parent folder that holds your projects (for example
-   `~/work`), not one repo. The agent reaches any project below it by path; anything outside
-   asks for approval.
+2. **The folder it works in.** Web, Telegram and `serve` work in `~/.agent-stack/workspace`
+   unless `AGENT_STACK_WORKSPACE` (or `make serve WORKSPACE=...`) names another folder, such as
+   a parent of your projects (`~/work`). The agent reaches anything else by path, with approval.
+   The TUI keeps working in the folder you start it in.
 3. **Secrets** go in `~/.agent-stack/.env` (`chmod 600`), or in the checkout's `.env`:
    ```
    OPENROUTER_API_KEY=...
@@ -31,11 +32,11 @@ process. `agent-stack service install` makes it start at login or boot. Conversa
    AGENT_STACK_TELEGRAM_USERS=<your Telegram user id>
    AGENT_STACK_TELEGRAM_PRINCIPAL=tui:local-user    # same chats as the TUI and web
    ```
-4. **Try it in the foreground:** `make serve WORKSPACE=~/work` from the checkout (or
-   `cd ~/work && agent-stack serve` after `make install-tool`). It prints what is on and where.
+4. **Try it in the foreground:** `make serve` from the checkout (add `WORKSPACE=~/work` to pick
+   the folder), or `agent-stack serve` after `make install-tool`. It prints what is on and where.
    Open `http://<tailscale-ip>:8765` from your phone or laptop on the tailnet and enter the token.
-5. **Make it a service:** `make service WORKSPACE=~/work` from the checkout (it builds the UI
-   first; `make service-uninstall WORKSPACE=~/work` removes it). It writes the platform's
+5. **Make it a service:** `make service` from the checkout (same `WORKSPACE=`; it builds the UI
+   first; `make service-uninstall` removes it). It writes the platform's
    file and prints the commands that turn it on:
    - Linux: `systemctl --user enable --now agent-stack`, and `loginctl enable-linger $USER`.
    - macOS: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.agent-stack.serve.plist`.

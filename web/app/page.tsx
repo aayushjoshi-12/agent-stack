@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AssistantBubble, FailureCard, ReasoningCard, SubagentCard, ToolCard, UserBubble } from "@/components/Cards";
+import {
+  AssistantBubble,
+  FailureCard,
+  MessageActions,
+  ReasoningCard,
+  SubagentCard,
+  ToolCard,
+  UserBubble,
+} from "@/components/Cards";
 import { ChangesPanel } from "@/components/ChangesPanel";
 import { Composer } from "@/components/Composer";
 import { Connect } from "@/components/Connect";
@@ -182,7 +190,7 @@ export default function Page() {
 
   const live = useLive(
     conn,
-    (phase: RunPhase) => {
+    (phase: RunPhase, completedEventId: string | null) => {
       const id = activeRef.current;
       setStopping(false);
       setPendingUser(null);
@@ -195,8 +203,7 @@ export default function Page() {
       const finishedRun = id ? runBySession.current.get(id) : undefined;
       if (finishedRun && phase === "completed") offerMemories(finishedRun);
       if (id) runBySession.current.delete(id);
-      if (id && phase === "completed" && live.state.completedEventId)
-        setForkable({ sessionId: id, eventId: live.state.completedEventId });
+      if (id && phase === "completed" && completedEventId) setForkable({ sessionId: id, eventId: completedEventId });
       void (async () => {
         try {
           if (id) await loadHistory(id);
@@ -873,23 +880,21 @@ export default function Page() {
               ) : row.kind === "assistant" ? (
                 <div key={`h${i}`} className="space-y-2">
                   <AssistantBubble text={row.text} />
-                  {i === lastAssistant && forkable?.sessionId === activeId && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      onClick={() =>
-                        void api
-                          .branch(conn, forkable.sessionId, forkable.eventId)
-                          .then(async ({ id }) => {
-                            await refreshSessions();
-                            await openSession(id);
-                          })
-                          .catch(fail)
-                      }
-                    >
-                      ⑂ Fork a branch from here
-                    </button>
-                  )}
+                  <MessageActions
+                    text={row.text}
+                    onFork={
+                      i === lastAssistant && forkable?.sessionId === activeId
+                        ? () =>
+                            void api
+                              .branch(conn, forkable.sessionId, forkable.eventId)
+                              .then(async ({ id }) => {
+                                await refreshSessions();
+                                await openSession(id);
+                              })
+                              .catch(fail)
+                        : undefined
+                    }
+                  />
                 </div>
               ) : (
                 <div key={`h${i}`} className="space-y-2">

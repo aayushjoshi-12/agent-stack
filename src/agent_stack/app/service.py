@@ -70,6 +70,7 @@ def service_file(
             "Wants=network-online.target\n\n"
             "[Service]\n"
             f"WorkingDirectory={workspace}\n"
+            f'Environment="AGENT_STACK_WORKSPACE={workspace}"\n'
             f"ExecStart={shlex.join(command)}\n"
             "Restart=on-failure\n"
             "RestartSec=5\n\n"
@@ -101,7 +102,10 @@ def service_file(
             "RunAtLoad": True,
             "KeepAlive": {"SuccessfulExit": False},
             # launchd starts with a bare PATH; keep this shell's so tools and MCP servers resolve
-            "EnvironmentVariables": {"PATH": env.get("PATH", "/usr/bin:/bin")},
+            "EnvironmentVariables": {
+                "PATH": env.get("PATH", "/usr/bin:/bin"),
+                "AGENT_STACK_WORKSPACE": str(workspace),
+            },
             "StandardOutPath": str(log),
             "StandardErrorPath": str(log),
         }
@@ -123,6 +127,7 @@ def service_file(
         script = (
             f"#!{prefix}/bin/sh\n"
             f"cd {shlex.quote(str(workspace))}\n"
+            f"export AGENT_STACK_WORKSPACE={shlex.quote(str(workspace))}\n"
             f"exec {shlex.join(command)} 2>&1\n"
         )
         return ServiceFile(
@@ -144,7 +149,7 @@ def service_file(
     return ServiceFile(
         "windows",
         script_path,
-        f'@echo off\r\ncd /d "{workspace}"\r\n{quoted} >> "{home / "logs" / "serve.log"}" 2>&1\r\n',
+        f'@echo off\r\ncd /d "{workspace}"\r\nset "AGENT_STACK_WORKSPACE={workspace}"\r\n{quoted} >> "{home / "logs" / "serve.log"}" 2>&1\r\n',
         False,
         (f'schtasks /Create /TN agent-stack /TR "{script_path}" /SC ONLOGON /RL LIMITED /F',),
         ("schtasks /Delete /TN agent-stack /F",),
