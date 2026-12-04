@@ -5,7 +5,7 @@
 | [`STATUS.md`](STATUS.md) | **Start here.** Where the project stands, known limits, decisions already made. |
 | [`IMPLEMENTATION_PHASES.md`](IMPLEMENTATION_PHASES.md) | The phased build history (P00-P61), each phase with its acceptance checks. |
 | [`DEPLOY.md`](DEPLOY.md) | Running web and Telegram always on, over Tailscale. |
-| [`diagrams/`](diagrams/) | Architecture diagrams (Mermaid source `.mmd` + rendered `.svg`). |
+| [`diagrams/`](diagrams/) | Architecture diagrams (Mermaid source `.mmd` + rendered `.svg`). Render with plain SVG text, or GitHub shows a blank image: `echo '{"htmlLabels":false,"flowchart":{"htmlLabels":false}}' > /tmp/m.json && npx @mermaid-js/mermaid-cli -i X.mmd -o X.svg -c /tmp/m.json -b white` |
 | [`WORKFLOW.md`](WORKFLOW.md) | How work is planned, executed, verified (smoke tests), and committed. |
 | [`TEST_PLAN.md`](TEST_PLAN.md) | Test layers, the deterministic fake model, and what is covered. |
 | [`BENCHMARKS.md`](BENCHMARKS.md) | Small benchmark runs on cheap models, and the safety rules for unattended runs. |
