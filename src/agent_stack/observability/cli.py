@@ -69,6 +69,12 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("chat", help="run the line REPL gateway")
     sub.add_parser("telegram", help="run the Telegram bot gateway (needs TELEGRAM_BOT_TOKEN)")
     sub.add_parser("web", help="run the web API gateway (needs AGENT_STACK_WEB_TOKEN)")
+    sub.add_parser(
+        "serve",
+        help="run the web app (API and built UI) and the Telegram bot together, for a server",
+    )
+    service = sub.add_parser("service", help="run `serve` in the background at login or boot")
+    service.add_argument("action", choices=("install", "uninstall", "show"))
     return parser
 
 
@@ -160,6 +166,78 @@ def _run_web() -> int:
         print(f"web: {exc}", file=sys.stderr)
         return 2
     run_web(build_application(), settings)
+    return 0
+
+
+def _run_serve() -> int:
+    import os
+    from dataclasses import replace
+
+    from agent_stack.app.bootstrap import build_application
+    from agent_stack.gateways.serve import serve
+    from agent_stack.gateways.telegram import TelegramConfigError, TelegramSettings
+    from agent_stack.gateways.web import WebConfigError, WebSettings
+
+    web = telegram = None
+    try:
+        web = WebSettings.from_env(os.environ)
+    except WebConfigError as exc:
+        print(f"web: off ({exc})", file=sys.stderr)
+    if os.environ.get("TELEGRAM_BOT_TOKEN"):
+        try:
+            telegram = TelegramSettings.from_env(os.environ)
+        except TelegramConfigError as exc:
+            print(f"telegram: {exc}", file=sys.stderr)
+            return 2
+    if web is None and telegram is None:
+        print(
+            "serve: nothing to run; set AGENT_STACK_WEB_TOKEN and/or TELEGRAM_BOT_TOKEN",
+            file=sys.stderr,
+        )
+        return 2
+    application = build_application()
+    if telegram is not None and telegram.state_path is None:
+        telegram = replace(telegram, state_path=application.config.home / "telegram_state.json")
+    if web is not None:
+        where = f"http://{web.host}:{web.port}"
+        ui = "the UI and API" if web.ui_dir else "the API (no built UI: npm run build:static)"
+        print(f"web: {ui} at {where}", file=sys.stderr)
+    if telegram is not None:
+        print("telegram: on", file=sys.stderr)
+    import asyncio
+
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(serve(application, web, telegram))
+    return 0
+
+
+def _service(action: str) -> int:
+    from agent_stack.app.config import AppConfig
+    from agent_stack.app.service import service_file
+
+    config = AppConfig.from_env()
+    import os
+
+    spec = service_file(config.workspace.resolve(), config.home, os.environ)
+    if action == "show":
+        print(f"# {spec.path} ({spec.platform})\n{spec.content}")
+        return 0
+    if action == "uninstall":
+        print("Turn it off first:\n  " + "\n  ".join(spec.disable))
+        spec.path.unlink(missing_ok=True)
+        print(f"Removed {spec.path}")
+        return 0
+    spec.path.parent.mkdir(parents=True, exist_ok=True)
+    (config.home / "logs").mkdir(parents=True, exist_ok=True)
+    spec.path.write_text(spec.content, encoding="utf-8")
+    if spec.executable:
+        spec.path.chmod(0o755)
+    print(
+        f"Wrote {spec.path} ({spec.platform}); it runs `agent-stack serve` in {config.workspace}."
+    )
+    print("Secrets go in the checkout's .env or ~/.agent-stack/.env (chmod 600).")
+    print("Turn it on:\n  " + "\n  ".join(spec.enable))
+    print(f"Logs: {spec.logs}")
     return 0
 
 
@@ -259,6 +337,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_telegram()
     if parsed.command == "web":
         return _run_web()
+    if parsed.command == "serve":
+        return _run_serve()
+    if parsed.command == "service":
+        return _service(parsed.action)
 
     _parser().print_help()
     return 1

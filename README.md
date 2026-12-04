@@ -50,6 +50,8 @@ shell, memory and session tools are scoped to where you run it. Subcommands:
 agent-stack tui              # the Textual TUI (same as no args)
 agent-stack chat             # line REPL (scriptable; reads stdin)
 agent-stack audit tail       # follow the JSONL audit log
+agent-stack serve            # web (API + built UI) and Telegram in one process; docs/DEPLOY.md
+agent-stack service install  # run serve at login/boot (systemd, launchd, Termux, Windows)
 ```
 
 Without installing, use `uv run agent-stack` (or `uv run python -m agent_stack`).

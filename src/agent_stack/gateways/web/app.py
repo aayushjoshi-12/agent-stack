@@ -26,6 +26,7 @@ import secrets
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
@@ -80,6 +81,9 @@ class WebSettings:
     host: str = "127.0.0.1"
     port: int = 8765
     origins: tuple[str, ...] = _DEFAULT_ORIGINS
+    #: The built web UI (``npm run build:static`` writes ``web/out``), served at ``/`` on the
+    #: API's own port so one process and one address do everything (P60). None: API only.
+    ui_dir: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> WebSettings:
@@ -102,6 +106,7 @@ class WebSettings:
             host=env.get("AGENT_STACK_WEB_HOST") or "127.0.0.1",
             port=port,
             origins=origins or _DEFAULT_ORIGINS,
+            ui_dir=_ui_dir(env.get("AGENT_STACK_WEB_UI")),
         )
 
 
@@ -798,6 +803,10 @@ def create_app(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    if settings.ui_dir is not None:  # after every API route, so they win
+        from fastapi.staticfiles import StaticFiles
+
+        api.mount("/", StaticFiles(directory=settings.ui_dir, html=True), name="ui")
     return api
 
 
@@ -885,6 +894,19 @@ async def _logged_and_live(
             except TimeoutError:
                 break
             yield _delta_sse(delta)
+
+
+#: Where ``npm run build:static`` puts the UI in a checkout (an editable install runs from it).
+_BUILT_UI = Path(__file__).resolve().parents[4] / "web" / "out"
+
+
+def _ui_dir(raw: str | None) -> Path | None:
+    """``AGENT_STACK_WEB_UI``: a folder with the built UI, ``off`` for none; default the
+    checkout's ``web/out`` when it has been built."""
+    if raw is not None and raw.strip().lower() in ("off", "none", ""):
+        return None
+    path = Path(raw).expanduser() if raw else _BUILT_UI
+    return path if (path / "index.html").is_file() else None
 
 
 def run_web(application: Application, settings: WebSettings) -> None:

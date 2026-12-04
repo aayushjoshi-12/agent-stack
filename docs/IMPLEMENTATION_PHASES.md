@@ -2548,6 +2548,38 @@ other gateway, wherever that one runs. Per-chat folders were considered and drop
 **Built.** `app/config.py`, `app/bootstrap.py`, `core/runtime.py`, `app/application.py`,
 `app/timeline.py`, `persistence/changes.py`, `observability/cli.py`, ADR 023.
 
+## Phase 60 — Serve and deploy ✅
+
+**Goal.** Web and Telegram always on, on a laptop, an old Linux PC, a Termux phone or Windows,
+reached over Tailscale.
+
+**Deliverables**
+- `agent-stack serve` (`gateways/serve.py`): the web API and the Telegram bot in one process over
+  one `Application` (same conversations, approvals, MCP servers). A part runs when its settings
+  are there; when one stops, the other is stopped.
+- The web UI as a static export: `npm run build:static` (`next.config.ts` switches to
+  `output: "export"` for that script only, so `next start` and the visual tests are unchanged).
+  The API serves `web/out` at `/` on its own port (`WebSettings.ui_dir`, `AGENT_STACK_WEB_UI`).
+  Routes win over the files, and the connect form defaults to the page's own origin.
+- `agent-stack service install|show|uninstall` (`app/service.py`) writes a systemd user unit, a
+  launchd agent (with this shell's `PATH`), a termux-services run script, or a Windows start
+  script for a logon task. It prints the commands that turn the service on rather than running
+  them.
+- Secrets can live in `~/.agent-stack/.env` as well as the checkout's `.env`.
+- `docs/DEPLOY.md`: hosts, steps, Tailscale (bind to the tailnet IP, or `tailscale serve` for
+  HTTPS), updating, safety.
+
+**Acceptance**
+- Real run: `agent-stack serve` on this Mac served the UI and the API on port 8799. Playwright
+  opened the page, the connect form had filled in that origin, and a real model answered
+  (`tmp/smoke_tests/P60-serve.py`, screenshot looked at).
+- The launchd plist passes `plutil -lint`. **Not verified:** the systemd unit (Docker was not
+  running), Termux and Windows on real machines, and Telegram inside `serve` with a real bot.
+
+**Built.** `gateways/serve.py`, `app/service.py`, `observability/cli.py`, `gateways/web/app.py`,
+`app/bootstrap.py`, `web/next.config.ts`, `web/package.json`, `web/components/Connect.tsx`,
+`docs/DEPLOY.md`.
+
 ---
 
 ---

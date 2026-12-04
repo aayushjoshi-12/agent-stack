@@ -59,7 +59,9 @@ from agent_stack.tools.builtins.todos import todo_tools
 from agent_stack.tools.builtins.web import web_tools
 from agent_stack.tools.mcp import McpManager, load_mcp_config
 
-load_dotenv()
+load_dotenv()  # the checkout's .env (found from this file upward)
+# A deployment keeps its secrets in the home folder (P60); the checkout's values win.
+load_dotenv(Path(os.environ.get("AGENT_STACK_HOME") or Path.home() / ".agent-stack") / ".env")
 
 #: Repo root (``src/agent_stack/app/bootstrap.py`` → up four levels).
 _REPO_ROOT = Path(__file__).resolve().parents[3]

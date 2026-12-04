@@ -1,12 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, api, type Conn } from "@/lib/api";
 
 export const DEFAULT_BASE = "http://127.0.0.1:8765";
 
+// Served by `agent-stack serve` (P60), the API is this page's own origin; from `next dev` or
+// `next start` (ports 3000 and 3058) it is the default API address.
+function defaultBase(): string {
+  if (typeof window === "undefined") return DEFAULT_BASE;
+  const { origin, port } = window.location;
+  return origin.startsWith("http") && port !== "3000" && port !== "3058" ? origin : DEFAULT_BASE;
+}
+
 export function Connect({ onConnected, initialError }: { onConnected: (c: Conn) => void; initialError?: string }) {
   const [base, setBase] = useState(DEFAULT_BASE);
+  useEffect(() => setBase(defaultBase()), []); // after hydration: the static page has no window
   const [token, setToken] = useState("");
   const [error, setError] = useState(initialError ?? "");
   const [busy, setBusy] = useState(false);

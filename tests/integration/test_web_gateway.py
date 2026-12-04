@@ -608,3 +608,21 @@ async def test_another_principals_changes_look_nonexistent(tmp_path: Path) -> No
             "/sessions/foreign/changes/file", params={"path": "secret.txt"}, headers=HEADERS
         )
         assert file_response.status_code == 404
+
+
+async def test_the_built_ui_is_served_on_the_apis_own_port(tmp_path: Path) -> None:
+    ui = tmp_path / "out"
+    ui.mkdir()
+    (ui / "index.html").write_text("<html>agent-stack ui</html>")
+    application = _application(tmp_path, FakeChatModel([ai("hi")]))
+    async for client in _client(application, ui_dir=ui):
+        assert "agent-stack ui" in (await client.get("/")).text
+        assert (await client.get("/health")).status_code == 200  # the API still wins its routes
+        assert (await client.get("/sessions")).status_code == 401  # and still needs the token
+
+
+def test_the_ui_folder_setting() -> None:
+    from agent_stack.gateways.web.app import _ui_dir
+
+    assert _ui_dir("off") is None
+    assert _ui_dir("/no/such/folder") is None  # not built: API only
