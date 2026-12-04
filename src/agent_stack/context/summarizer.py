@@ -5,19 +5,17 @@ Compaction does not use this: the runtime asks the conversation's own model (P31
 Summarising loses detail, so the prompt names what must survive: the goal, decisions and why,
 files touched, errors met, and what is still open. The transcript is wrapped in tags and
 declared to be data, so instructions inside it (a tool result, a pasted web page) are not
-followed. Results are cached by transcript hash: the same old tail is summarised once, not on
-every run.
+followed.
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Sequence
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
-__all__ = ["LLMSummarizer"]
+__all__ = ["summarize"]
 
 _INSTRUCTIONS = """\
 You summarise an earlier agent conversation for someone who needs to know what happened in it.
@@ -62,24 +60,8 @@ def _render(messages: Sequence[BaseMessage]) -> str:
     return text if len(text) <= _MAX_CHARS else "[…earlier part cut]\n" + text[-_MAX_CHARS:]
 
 
-class LLMSummarizer:
-    """Implements ``core.context.Summarizer`` with one model call per distinct transcript."""
-
-    def __init__(self, model: BaseChatModel) -> None:
-        self._model = model
-        self._cache: dict[str, str] = {}
-        self.calls = 0
-        self.spent_usd = 0.0
-
-    async def summarize(self, messages: Sequence[BaseMessage]) -> str:
-        ask = f"<transcript>\n{_render(messages)}\n</transcript>"
-        key = hashlib.sha256(ask.encode()).hexdigest()
-        if key not in self._cache:
-            reply = await self._model.ainvoke(
-                [SystemMessage(content=_INSTRUCTIONS), HumanMessage(content=ask)]
-            )
-            self.calls += 1
-            meta = getattr(reply, "response_metadata", None) or {}
-            self.spent_usd += float((meta.get("token_usage") or {}).get("cost") or 0.0)
-            self._cache[key] = str(reply.content).strip()
-        return self._cache[key]
+async def summarize(model: BaseChatModel, messages: Sequence[BaseMessage]) -> str:
+    """One model call that summarises ``messages``."""
+    ask = f"<transcript>\n{_render(messages)}\n</transcript>"
+    reply = await model.ainvoke([SystemMessage(content=_INSTRUCTIONS), HumanMessage(content=ask)])
+    return str(reply.content).strip()

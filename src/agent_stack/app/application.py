@@ -34,19 +34,24 @@ from langchain_core.tools import BaseTool
 
 from agent_stack.app.chats import ChatLibrary
 from agent_stack.app.config import AppConfig
-from agent_stack.app.export import export_filename, free_path, render, scrub
+from agent_stack.app.export import (
+    SKILL_BLOCK_RE,
+    compaction_summary,
+    export_filename,
+    free_path,
+    render,
+    scrub,
+)
 from agent_stack.app.export import parse_export_args as parse_export_args  # for gateways
 from agent_stack.app.timeline import MERGE_HEADER, Timeline, merge_note_text
 from agent_stack.app.timeline import LineTurn as LineTurn  # re-exported for gateways
-from agent_stack.app.timeline import RewindOutcome as RewindOutcome
-from agent_stack.app.timeline import SwitchResult as SwitchResult
 from agent_stack.app.timeline import parse_ref as parse_ref
 from agent_stack.app.timeline import render_diff as render_diff
 from agent_stack.core.agent import Agent
 from agent_stack.core.approval import APPROVAL_MODES, ApprovalBroker, ApprovalMode
 from agent_stack.core.changes import ChangeStore
 from agent_stack.core.changes import FileDiff as FileDiff  # re-exported for gateways
-from agent_stack.core.context import COMPACTION_HEADER, FILES_HEADER
+from agent_stack.core.context import COMPACTION_HEADER
 from agent_stack.core.errors import BudgetExceededError, SessionVersionConflictError
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
@@ -863,7 +868,6 @@ def _tool_text(message: ToolMessage) -> str:
 
 
 _SLASH_RE = re.compile(r"^/([A-Za-z][\w-]*)(?:\s+(.*))?$", re.DOTALL)
-_SKILL_BLOCK_RE = re.compile(r"\n*<(skill-invocation|mcp-prompt) .*?</\1>", re.DOTALL)
 
 
 def _history_items(
@@ -876,7 +880,7 @@ def _history_items(
     if isinstance(message, HumanMessage) and _text_of(message).startswith(MERGE_HEADER):
         return [HistoryItem("merge", merge_note_text(_text_of(message)))]  # another branch's work
     if isinstance(message, HumanMessage):
-        text = _SKILL_BLOCK_RE.sub("", _text_of(message))  # a skill's body is not chat
+        text = SKILL_BLOCK_RE.sub("", _text_of(message))  # a skill's body is not chat
         images = _image_names(message.content)
         names = message.additional_kwargs.get("image_names")
         shown = (
@@ -887,9 +891,7 @@ def _history_items(
         item = HistoryItem("user", text, images=images, image_names=shown)
         return [item] if text.strip() or images else []
     if isinstance(message, SystemMessage) and _text_of(message).startswith(COMPACTION_HEADER):
-        # a saved compaction (P31): the summary the model continued from, without its file copies
-        summary = _text_of(message).split(FILES_HEADER)[0][len(COMPACTION_HEADER) :].strip()
-        return [HistoryItem("compaction", summary)]
+        return [HistoryItem("compaction", compaction_summary(_text_of(message)))]
     if isinstance(message, AIMessage):
         items: list[HistoryItem] = []
         text = _text_of(message)

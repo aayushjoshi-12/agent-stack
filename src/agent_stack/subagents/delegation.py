@@ -13,12 +13,11 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 
-from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, tool
 
 from agent_stack.core.agent import Agent
 from agent_stack.core.run import RunStatus
-from agent_stack.core.run_context import RunView, SkillScope, current_run_context
+from agent_stack.core.run_context import RunContext, RunView, SkillScope, current_run_context
 
 __all__ = [
     "control_tools",
@@ -45,11 +44,6 @@ def inherit(child: Agent, parent: Agent, scope: SkillScope) -> Agent:
         tools=tuple(t for t in child.tools if t.name in names and scope.allows(t.name)),
         tool_policy=parent.tool_policy.union(child.tool_policy),
     )
-
-
-def _content_text(message: AIMessage) -> str:
-    content = message.content
-    return content if isinstance(content, str) else str(content)
 
 
 def _summary(agent_name: str, run_id: str, view: RunView | None, text: str) -> str:
@@ -112,7 +106,7 @@ async def delegate(agent_name: str, task: str) -> str:
 
     text = ""
     try:
-        text = _content_text(await child.result)
+        text = str((await child.result).content)
     except asyncio.CancelledError:
         # A child interrupt surfaces here as CancelledError on the child's result — report
         # it, don't fail the parent. But if *this* run is the one being cancelled, the
@@ -133,9 +127,8 @@ async def delegate(agent_name: str, task: str) -> str:
 delegate.metadata = {"timeout_seconds": None}
 
 
-@tool
-async def subagent_status(run_id: str) -> str:
-    """Report a subagent run's status, step/tool counts, and most recent activity."""
+async def _own_child(run_id: str) -> tuple[RunContext, RunView] | str:
+    """The current run and ``run_id``'s view when it is this run's subagent, else an error."""
     ctx = current_run_context()
     if ctx is None:
         return "Error: no active run."
@@ -144,6 +137,16 @@ async def subagent_status(run_id: str) -> str:
         return f"Error: unknown run {run_id!r}."
     if view.parent_run_id != ctx.run_id:
         return f"Error: run {run_id!r} is not a subagent of this run."
+    return ctx, view
+
+
+@tool
+async def subagent_status(run_id: str) -> str:
+    """Report a subagent run's status, step/tool counts, and most recent activity."""
+    found = await _own_child(run_id)
+    if isinstance(found, str):
+        return found
+    _, view = found
     parts = [
         f"run {run_id}: {view.status}",
         f"steps={view.steps}",
@@ -159,14 +162,10 @@ async def subagent_status(run_id: str) -> str:
 @tool
 async def subagent_interrupt(run_id: str) -> str:
     """Cancel a running subagent; the current run then sees ``subagent.completed``."""
-    ctx = current_run_context()
-    if ctx is None:
-        return "Error: no active run."
-    view = await ctx.services.get_run_view(run_id)
-    if view is None:
-        return f"Error: unknown run {run_id!r}."
-    if view.parent_run_id != ctx.run_id:
-        return f"Error: run {run_id!r} is not a subagent of this run."
+    found = await _own_child(run_id)
+    if isinstance(found, str):
+        return found
+    ctx, view = found
     if view.status in _TERMINAL_STATUSES:
         return f"Subagent run {run_id} already {view.status}."
     await ctx.services.cancel(run_id)
@@ -176,14 +175,10 @@ async def subagent_interrupt(run_id: str) -> str:
 @tool
 async def subagent_feed(run_id: str, message: str) -> str:
     """Send a message into a running subagent's context (cooperative injection)."""
-    ctx = current_run_context()
-    if ctx is None:
-        return "Error: no active run."
-    view = await ctx.services.get_run_view(run_id)
-    if view is None:
-        return f"Error: unknown run {run_id!r}."
-    if view.parent_run_id != ctx.run_id:
-        return f"Error: run {run_id!r} is not a subagent of this run."
+    found = await _own_child(run_id)
+    if isinstance(found, str):
+        return found
+    ctx, _ = found
     if not await ctx.services.send_input(run_id, message):
         return f"Error: subagent run {run_id} is not accepting input."
     return f"Sent input to subagent run {run_id}."

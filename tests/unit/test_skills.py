@@ -150,14 +150,13 @@ def test_malformed_skill_is_skipped_and_logged_when_not_strict(
     assert "skipping skill" in caplog.text and "nodesc" in caplog.text
 
 
-def test_registry_get_and_metadata_are_deterministic() -> None:
+def test_registry_metadata_is_deterministic() -> None:
     registry = SkillRegistry(SkillLoader([root("skills-root"), root("more-skills-root")]))
 
     names = [item.name for item in registry.metadata()]
     assert names == sorted(names)
-    assert registry.get("good-skill").name == "good-skill"
     with pytest.raises(SkillsError, match="Unknown skill"):
-        registry.get("no-such-skill")
+        registry.load("no-such-skill")
 
 
 def test_skill_tools_are_named_and_bound() -> None:

@@ -16,12 +16,22 @@ from typing import Any
 from agent_stack.core.context import COMPACTION_HEADER, FILES_HEADER
 from agent_stack.observability.redact import REDACTED, redact
 
-__all__ = ["FORMATS", "export_filename", "free_path", "parse_export_args", "render", "scrub"]
+__all__ = [
+    "FORMATS",
+    "SKILL_BLOCK_RE",
+    "compaction_summary",
+    "export_filename",
+    "free_path",
+    "parse_export_args",
+    "render",
+    "scrub",
+]
 
 FORMATS = ("md", "json")
 _RESULT_CHARS = 4000  # a tool result longer than this is cut in the Markdown (JSON keeps all)
 _SECRET_KEYS = ("key", "token", "secret", "password")
-_SKILL_BLOCK_RE = re.compile(r"\n*<(skill-invocation|mcp-prompt) .*?</\1>", re.DOTALL)
+#: A skill's or MCP prompt's body appended to a user message; not chat, so views drop it.
+SKILL_BLOCK_RE = re.compile(r"\n*<(skill-invocation|mcp-prompt) .*?</\1>", re.DOTALL)
 
 
 def scrub(value: Any, known: Sequence[str]) -> Any:
@@ -88,11 +98,11 @@ def _markdown(meta: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> str
     for row in rows:
         kind, text = row["kind"], str(row.get("content", ""))
         if kind == "human":
-            text = _SKILL_BLOCK_RE.sub("", text).strip()
+            text = SKILL_BLOCK_RE.sub("", text).strip()
             if text:
                 out += ["", "---", "", f"## You{_when(row)}", "", text]
         elif kind == "system" and text.startswith(COMPACTION_HEADER):
-            summary = text.split(FILES_HEADER)[0][len(COMPACTION_HEADER) :].strip()
+            summary = compaction_summary(text)
             quoted = "\n".join(f"> {line}" if line else ">" for line in summary.splitlines())
             out += ["", "---", "", "> **Compacted:** the conversation above was summarised as:"]
             out += [">", quoted]
@@ -104,6 +114,11 @@ def _markdown(meta: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> str
             for call in row.get("tool_calls") or ():
                 out += _tool_call(call, results.get(call.get("id")))
     return "\n".join(out) + "\n"
+
+
+def compaction_summary(text: str) -> str:
+    """A saved compaction's summary (P31), without its header and its file copies."""
+    return text.split(FILES_HEADER)[0][len(COMPACTION_HEADER) :].strip()
 
 
 def _when(row: Mapping[str, Any]) -> str:

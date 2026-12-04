@@ -168,11 +168,6 @@ _UNREVIEWED_MEMORY_WRITES = frozenset({"remember", "write_memory_topic"})
 _READ_ONLY_TOOLS = frozenset({"list_directory", "read_file", "search_files", "grep_files"})
 
 
-def _optional_model(name: str | None) -> BaseChatModel | None:
-    """A side model by name, or ``None`` (failing to build it never stops the app)."""
-    return _title_model(name)
-
-
 def _auto_model(name: str | None) -> BaseChatModel | DecisionModel | None:
     """Auto mode's decider: a decision model (``decisions:<id>``, Jev) or a chat model."""
     if name is None or not name.startswith(DECISIONS):
@@ -183,8 +178,8 @@ def _auto_model(name: str | None) -> BaseChatModel | DecisionModel | None:
         return None
 
 
-def _title_model(name: str | None) -> BaseChatModel | None:
-    """The small model that names conversations, or ``None`` (titles then stay the first message).
+def _optional_model(name: str | None) -> BaseChatModel | None:
+    """A side model by name, or ``None``.
 
     Failing to build it (no API key for its provider) must never stop the app from starting.
     """
@@ -238,7 +233,8 @@ def build_application(config: AppConfig | None = None) -> Application:
     # Context wiring (P16e): instructions + skill metadata + the memory index become
     # resident system parts, and a ContextBuilder bounds the message window. Discovery is
     # non-strict so one non-conforming skill (e.g. a vendored one) cannot break every
-    # root; user-global skill folders are added only through `AGENT_STACK_SKILLS_PATH`. Memory resolves `<workspace>/.agent/memory/`, falling back to a bare
+    # root; user-global skill folders are added only through `AGENT_STACK_SKILLS_PATH`. Memory
+    # resolves `<workspace>/.agent/memory/`, falling back to a bare
     # `<workspace>/MEMORY.md`; the root is created only when a topic is written.
     skills = SkillRegistry(
         SkillLoader(
@@ -265,10 +261,9 @@ def build_application(config: AppConfig | None = None) -> Application:
         todos=todo_store,
         rules=rules,
     )
-    small = _title_model(resolved.small_model)
+    small = _optional_model(resolved.small_model)
+    side = small or _optional_model(resolved.model)  # side work: the small model, else the main
     memory_store = SqliteMemoryStore(db)
-    # P53, opt-in: the small model (else the main one) proposes facts; the user keeps or rejects.
-    suggest_model = (small or _title_model(resolved.model)) if resolved.memory_suggestions else None
     context_builder = ContextBuilder(
         # the token budget decides what is kept; a 40-message window made long tasks forget
         recent_window=10_000,
@@ -374,7 +369,6 @@ def build_application(config: AppConfig | None = None) -> Application:
             ),
         ),
     )
-    title_model = small
     approvals = ApprovalBroker()
     approval_mode = ApprovalMode(resolved.approval_mode)
     factory = AgentFactory(
@@ -410,17 +404,18 @@ def build_application(config: AppConfig | None = None) -> Application:
         metrics=metrics,
         event_log=event_log,
         change_store=change_store,
-        title_model=title_model,
-        summary_model=small or _title_model(resolved.model),
+        title_model=small,
+        summary_model=side,
         monitors=monitors,
         approval_mode=approval_mode,
         skills=skills,
         chat_index=ChatSearchIndex(db, conversation),
         mcp=mcp,
         memory_store=memory_store,
+        # P53, opt-in: the side model proposes facts; the user keeps or rejects them.
         memory_suggester=(
-            MemorySuggester(suggest_model, SuggestionStore(db), memory_store)
-            if suggest_model is not None
+            MemorySuggester(side, SuggestionStore(db), memory_store)
+            if resolved.memory_suggestions and side is not None
             else None
         ),
         storage_gc=StorageCollector(

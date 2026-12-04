@@ -1,17 +1,20 @@
 """The ``agent-stack`` command line (P8b/P23).
 
-With no arguments it launches the TUI (the single-command entry point). Subcommands:
-``tui``, ``chat`` (the line REPL), and ``audit tail``.
+With no arguments it launches the TUI (the single-command entry point); ``agent-stack --help``
+lists the subcommands.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import contextlib
 import json
+import os
 import sys
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -99,8 +102,6 @@ def tail(path: Path, *, run_id: str | None = None, from_sequence: int = 0) -> No
 
 
 def _run_tui(session_id: str | None = None, *, latest: bool = False) -> int:
-    import asyncio
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.tui import run_tui
 
@@ -116,8 +117,6 @@ def _run_tui(session_id: str | None = None, *, latest: bool = False) -> int:
 
 
 def _run_chat() -> int:
-    import asyncio
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.cli import run_cli
 
@@ -126,8 +125,6 @@ def _run_chat() -> int:
 
 
 def _run_once(prompt: str, yes: bool) -> int:
-    import asyncio
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.cli import run_once
 
@@ -139,10 +136,6 @@ def _server_workspace() -> Path:
     """Where web, Telegram and ``serve`` work: ``AGENT_STACK_WORKSPACE``, or a folder of their
     own in the home (``~/.agent-stack/workspace``), never the folder they were started from.
     Not the home itself: it holds the database, the transcripts and the secrets in ``.env``."""
-    import os
-
-    from agent_stack.app.config import AppConfig
-
     raw = os.environ.get("AGENT_STACK_WORKSPACE")
     workspace = Path(raw).expanduser() if raw else AppConfig.from_env().home / "workspace"
     workspace.mkdir(parents=True, exist_ok=True)
@@ -151,9 +144,6 @@ def _server_workspace() -> Path:
 
 
 def _run_telegram() -> int:
-    import os
-    from dataclasses import replace
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.telegram import TelegramConfigError, TelegramSettings, run_telegram
 
@@ -171,8 +161,6 @@ def _run_telegram() -> int:
 
 
 def _run_web() -> int:
-    import os
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.web import WebConfigError, WebSettings, run_web
 
@@ -187,9 +175,6 @@ def _run_web() -> int:
 
 
 def _run_serve() -> int:
-    import os
-    from dataclasses import replace
-
     from agent_stack.app.bootstrap import build_application
     from agent_stack.gateways.serve import serve
     from agent_stack.gateways.telegram import TelegramConfigError, TelegramSettings
@@ -223,17 +208,12 @@ def _run_serve() -> int:
     if telegram is not None:
         print("telegram: on", file=sys.stderr)
     print(f"workspace: {workspace}", file=sys.stderr)
-    import asyncio
-
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(serve(application, web, telegram))
     return 0
 
 
 def _service(action: str) -> int:
-    import os
-
-    from agent_stack.app.config import AppConfig
     from agent_stack.app.service import service_file
 
     workspace = _server_workspace().resolve()
@@ -262,16 +242,12 @@ def _service(action: str) -> int:
 
 
 def _history(parsed: argparse.Namespace) -> int:
-    import asyncio
-
     from agent_stack.app.bootstrap import build_application
 
     return asyncio.run(history_cli.run(build_application(), parsed))
 
 
 def _gc(apply: bool) -> int:
-    import asyncio
-
     from agent_stack.app.bootstrap import build_application
 
     collector = build_application().storage_gc
@@ -281,8 +257,6 @@ def _gc(apply: bool) -> int:
 
 
 def _memory_tidy(apply: bool) -> int:
-    import asyncio
-
     from dotenv import load_dotenv
 
     from agent_stack.core.errors import ConfigurationError

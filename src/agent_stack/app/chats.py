@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from agent_stack.core.errors import PersistenceError
+from agent_stack.core.images import content_text
 from agent_stack.gateways.base import format_when
 
 if TYPE_CHECKING:
@@ -31,10 +32,7 @@ class ChatHit:
 
 
 def _text(message: BaseMessage) -> str:
-    content = message.content
-    if isinstance(content, str):
-        return content
-    return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+    return content_text(message.content)
 
 
 def render(messages: list[BaseMessage], *, per_message: int = 600) -> str:
@@ -108,11 +106,11 @@ class ChatLibrary:
         messages = await self._app.session_store.get_messages(session_id)
         if messages:
             try:
-                from agent_stack.context.summarizer import LLMSummarizer
+                from agent_stack.context.summarizer import summarize
                 from agent_stack.models.factory import build_model
 
                 model = self._app.title_model or build_model(self._app.get_model())
-                summary = await LLMSummarizer(model).summarize(messages)
+                summary = await summarize(model, messages)
                 return f"Summary of {title!r} ({session_id}):\n{summary}"
             except Exception:
                 pass  # fall through to the plain digest

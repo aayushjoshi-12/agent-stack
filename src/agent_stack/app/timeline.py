@@ -579,12 +579,7 @@ class Timeline:
     async def tree(self, session_id: str) -> TreeNode:
         """The whole family of branches that ``session_id`` belongs to, rooted at the original."""
         app = self._app
-        store = app.session_store
-        if not hasattr(store, "list_all"):
-            raise PersistenceError("this session store cannot list every conversation")
-        sessions = {s.id: s for s in await store.list_all(2000)}
-        if session_id not in sessions:
-            raise PersistenceError(f"unknown session {session_id}")
+        sessions = {s.id: s for s in await self.family(session_id)}
         root = sessions[session_id]
         while root.branch_of and root.branch_of in sessions:
             root = sessions[root.branch_of]
@@ -814,11 +809,8 @@ class Timeline:
                 continue
             if record.kind == "human":
                 lines.append(f"USER: {record.content.strip()}")
-            elif record.kind == "ai":
-                calls = ", ".join(str(c.get("name")) for c in record.tool_calls)
-                text = record.content.strip()
-                if text or calls:
-                    lines.append(f"AGENT: {text}" + (f"  [tools: {calls}]" if calls else ""))
+            elif record.kind == "ai" and (line := _agent_line(record)):
+                lines.append(line)
         entries = [
             e
             for e in (await app.change_store.entries(session_id) if app.change_store else [])
@@ -859,7 +851,6 @@ def render_graph(
     ``◉`` marks the turns that led to the conversation you are in, ``●`` the others.
     """
     order = sorted(commits, key=lambda c: c.turn.timestamp, reverse=True)
-    # ◉ marks the turns that led to the conversation you are in
     parent_of = {c.key: c.parent for c in commits}
     here = next((k for k, group in tips.items() for _, mine in group if mine), None)
     path: set[tuple[str, int]] = set()
@@ -990,13 +981,19 @@ def _digest(records: list[Any], max_chars: int = 12_000) -> str:
     for record in records:
         if _is_turn(record):
             lines.append(f"USER: {record.content.strip()}")
-        elif record.kind == "ai":
-            calls = ", ".join(str(c.get("name")) for c in record.tool_calls)
-            text = record.content.strip()
-            if text or calls:
-                lines.append(f"AGENT: {text}" + (f"  [tools: {calls}]" if calls else ""))
+        elif record.kind == "ai" and (line := _agent_line(record)):
+            lines.append(line)
     text = "\n".join(lines)
     return text if len(text) <= max_chars else "…[earlier lines left out]\n" + text[-max_chars:]
+
+
+def _agent_line(record: Any) -> str:
+    """An assistant transcript line as ``AGENT: text  [tools: a, b]`` ("" when it has neither)."""
+    calls = ", ".join(str(c.get("name")) for c in record.tool_calls)
+    text = record.content.strip()
+    if not text and not calls:
+        return ""
+    return f"AGENT: {text}" + (f"  [tools: {calls}]" if calls else "")
 
 
 def _plain(side: BranchSide) -> str:

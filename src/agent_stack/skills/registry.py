@@ -6,7 +6,6 @@ the system prompt), loads level-2 bodies, and serves level-3 resources.
 
 from __future__ import annotations
 
-from agent_stack.core.errors import SkillsError
 from agent_stack.skills.loader import SkillLoader
 from agent_stack.skills.models import Skill, SkillMetadata, SkillResource
 
@@ -21,7 +20,7 @@ class SkillRegistry:
 
     def metadata(self) -> list[SkillMetadata]:
         """All discovered skill metadata, sorted by name for determinism."""
-        return sorted(self._loader.discover(), key=lambda item: item.name)
+        return self._loader.discover()
 
     def metadata_for_system_prompt(self) -> str:
         """One ``<name>: <description>`` line per skill (level 1, resident).
@@ -30,13 +29,6 @@ class SkillRegistry:
         the model what skills exist and that they must be loaded before use.
         """
         return "\n".join(item.metadata_for_system_prompt() for item in self.metadata())
-
-    def get(self, name: str) -> SkillMetadata:
-        """Return the metadata for ``name``; unknown names raise :class:`SkillsError`."""
-        for metadata in self.metadata():
-            if metadata.name == name:
-                return metadata
-        raise SkillsError(f"Unknown skill: {name!r}")
 
     def load(self, name: str) -> Skill:
         """Return the full skill (metadata + body) for ``name`` (level 2)."""

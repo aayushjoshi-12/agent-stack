@@ -7,7 +7,7 @@ import html
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from agent_stack.app.timeline import render_mermaid
+from agent_stack.app.timeline import SwitchResult
 from agent_stack.core.errors import PersistenceError
 
 if TYPE_CHECKING:
@@ -88,11 +88,10 @@ async def _run(app: Application, args: argparse.Namespace) -> int:
             )
         return 0
     if command == "tree":
-        root = await timeline.tree(args.session)
+        graph = await timeline.tree_mermaid(args.session)
         text = await timeline.tree_text(args.session)
-        print(render_mermaid(root, current=args.session) if args.mermaid else text)
+        print(graph if args.mermaid else text)
         if args.html:
-            graph = render_mermaid(root, current=args.session)
             Path(args.html).write_text(
                 _PAGE.format(graph=html.escape(graph), text=html.escape(text)), encoding="utf-8"
             )
@@ -127,12 +126,10 @@ async def _run(app: Application, args: argparse.Namespace) -> int:
     return 1
 
 
-def _print_files(result: object) -> None:
-    moved = getattr(result, "moved", [])
-    conflicts = getattr(result, "conflicts", [])
-    for move in moved:
+def _print_files(result: SwitchResult) -> None:
+    for move in result.moved:
         print(f"  {move.action} {move.path}")
-    if not moved and not conflicts:
+    if not result.moved and not result.conflicts:
         print("  no files needed to change")
-    for path in conflicts:
+    for path in result.conflicts:
         print(f"  CONFLICT {path}: changed since; left alone (use --force to overwrite)")

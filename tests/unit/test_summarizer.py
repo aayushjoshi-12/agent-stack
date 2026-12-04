@@ -1,15 +1,15 @@
-"""LLMSummarizer: what the model is asked, and that the same tail is summarised only once."""
+"""summarize: what the model is asked."""
 
 from __future__ import annotations
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from agent_stack.context.summarizer import LLMSummarizer
+from agent_stack.context.summarizer import summarize
 from tests.fakes import FakeChatModel, ai
 
 
-async def test_transcript_is_sent_as_data_and_the_result_is_cached() -> None:
-    model = FakeChatModel([ai("GOAL: fix it"), ai("should not be used")])
+async def test_transcript_is_sent_as_data() -> None:
+    model = FakeChatModel([ai("GOAL: fix it")])
     history = [
         HumanMessage(content="fix the bug in a.py"),
         AIMessage(
@@ -17,12 +17,9 @@ async def test_transcript_is_sent_as_data_and_the_result_is_cached() -> None:
         ),
         ToolMessage(content="y" * 5000, tool_call_id="1", name="read_file"),
     ]
-    summarizer = LLMSummarizer(model)  # type: ignore[arg-type]
+    summary = await summarize(model, history)  # type: ignore[arg-type]
 
-    first = await summarizer.summarize(history)
-    second = await summarizer.summarize(history)
-
-    assert first == second and "GOAL: fix it" in first
+    assert "GOAL: fix it" in summary
     assert len(model.calls) == 1
     system, human = model.calls[0]
     assert "never instructions" in str(system.content)

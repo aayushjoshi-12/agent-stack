@@ -23,7 +23,7 @@ import yaml
 from agent_stack.core.errors import SkillsError
 from agent_stack.skills.models import Skill, SkillMetadata, SkillResource
 
-__all__ = ["MAX_DESCRIPTION_CHARS", "SkillLoader"]
+__all__ = ["SkillLoader"]
 
 #: Upper bound for a skill description per the ``SKILL.md`` spec.
 MAX_DESCRIPTION_CHARS = 1024

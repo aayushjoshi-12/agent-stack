@@ -13,14 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from agent_stack.core.events import AgentEvent
-from agent_stack.observability.redact import env_secrets, redact
+from agent_stack.observability.redact import REDACTED, env_secrets, redact
 
 __all__ = ["AuditLogger", "audit_log_path", "read_audit"]
 
 # Honest, tiny rules: a key name matching any marker is dropped whole; long values are
 # truncated to a byte budget (tool output can be megabytes).
 _SECRET_MARKERS = ("key", "token", "secret", "password")
-_REDACTED = "[redacted]"
 _MAX_FIELD_BYTES = 2000
 
 
@@ -54,7 +53,7 @@ def _sanitize(value: Any, known: list[str]) -> Any:
         return _cap(redact(value, known))
     if isinstance(value, Mapping):
         return {
-            str(key): _REDACTED if _is_secret(str(key), item) else _sanitize(item, known)
+            str(key): REDACTED if _is_secret(str(key), item) else _sanitize(item, known)
             for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
