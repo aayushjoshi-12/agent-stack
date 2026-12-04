@@ -12,13 +12,18 @@ import asyncio
 import codecs
 import contextlib
 import os
+import platform
 import re
 import shlex
+import shutil
 import signal
+import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from langchain_core.tools import BaseTool, tool
 
@@ -38,8 +43,23 @@ __all__ = [
 #: Largest amount of stdout/stderr captured per stream.
 MAX_STREAM_BYTES = 32 * 1024
 
-#: The only environment variables a child process may inherit.
-ENV_ALLOWLIST = ("PATH", "HOME", "LANG")
+#: The only environment variables a child process may inherit. Besides the basics: what
+#: Windows needs to start anything (``cmd.exe``, ``PATHEXT``, its temp folders), and what Termux
+#: needs (``PREFIX``; ``LD_PRELOAD`` is termux-exec, which makes ``#!/usr/bin/env`` scripts run).
+ENV_ALLOWLIST = (
+    "PATH",
+    "HOME",
+    "LANG",
+    "TMPDIR",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "PREFIX",
+    "LD_PRELOAD",
+)
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
@@ -49,7 +69,15 @@ _KILL_GRACE_SECONDS = 1.0
 #: Bytes read from a pipe per iteration while streaming.
 _READ_CHUNK_BYTES = 4096
 
-_SHELL = "/bin/sh"
+_WINDOWS = os.name == "nt"
+
+
+def shell_command() -> list[str]:
+    """What ``shell=true`` runs a script with: ``sh -c`` (found on PATH, so Termux's works too),
+    or ``cmd.exe /c`` on Windows."""
+    if _WINDOWS:
+        return [os.environ.get("COMSPEC", "cmd.exe"), "/c"]
+    return [shutil.which("sh") or "/bin/sh", "-c"]
 
 
 @dataclass(frozen=True)
@@ -78,6 +106,27 @@ class CommandResult:
         return "\n".join(parts)
 
 
+def platform_line() -> str:
+    """The machine as the model needs to know it: OS and what ``shell=true`` runs."""
+    if _WINDOWS:
+        name = f"Windows {platform.release()}"
+    elif "com.termux" in os.environ.get("PREFIX", ""):
+        name = "Android (Termux)"
+    elif sys.platform == "darwin":
+        name = f"macOS {platform.mac_ver()[0]}".rstrip()
+    else:
+        name = platform.system() or sys.platform
+    shell = " ".join(shell_command())
+    return f"{name} ({platform.machine()}); run_command with shell=true runs `{shell} <script>`"
+
+
+def _new_group() -> dict[str, Any]:
+    """Start the child in its own process group, so a timeout can end everything it started."""
+    if _WINDOWS:
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
+    return {"start_new_session": True}
+
+
 def _filtered_env() -> dict[str, str]:
     return {name: os.environ[name] for name in ENV_ALLOWLIST if name in os.environ}
 
@@ -85,8 +134,10 @@ def _filtered_env() -> dict[str, str]:
 def _build_argv(command: str | Sequence[str], shell: bool) -> list[str]:
     if shell:
         script = command if isinstance(command, str) else " ".join(command)
-        return [_SHELL, "-c", script]
-    return shlex.split(command) if isinstance(command, str) else list(command)
+        return [*shell_command(), script]
+    if not isinstance(command, str):
+        return list(command)
+    return shlex.split(command, posix=not _WINDOWS)
 
 
 def needs_shell(command: str) -> bool:
@@ -116,6 +167,22 @@ def _signal_group(pgid: int, sig: signal.Signals) -> None:
 async def _kill_process_group(process: asyncio.subprocess.Process) -> None:
     """Terminate the process group gently, then forcefully if it lingers."""
     if process.returncode is not None:
+        return
+    if _WINDOWS:  # no process groups: end the whole tree with taskkill
+        with contextlib.suppress(OSError):
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/F",
+                "/T",
+                "/PID",
+                str(process.pid),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await killer.wait()
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
         return
 
     try:
@@ -176,7 +243,7 @@ async def run_command(
 ) -> CommandResult:
     """Run ``command`` in ``cwd`` and return a structured :class:`CommandResult`.
 
-    ``shell`` must be set explicitly to run through ``/bin/sh -c``; by default the argument
+    ``shell`` must be set explicitly to run through ``sh -c`` (``cmd.exe /c`` on Windows); by default the argument
     vector is executed directly. On timeout the whole process group is killed and
     ``timed_out=True`` is reported — unless ``raise_on_timeout`` is set, in which case a
     :class:`~agent_stack.core.errors.CommandTimeoutError` is raised after cleanup.
@@ -197,7 +264,7 @@ async def run_command(
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        start_new_session=True,
+        **_new_group(),
     )
 
     async def read_streams() -> tuple[bytes, bytes]:

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.tools.builtins.terminal import outside_paths, run_command_tool
 
@@ -38,3 +40,18 @@ async def test_a_plain_command_runs_without_shell_and_shell_syntax_says_what_to_
         assert "shell=true" in refused
     assert not (tmp_path / "f").exists()  # nothing ran
     assert "ok" in await tool.ainvoke({"command": "echo ok && pwd", "shell": True})
+
+
+def test_the_shell_is_found_on_path_and_named_in_the_platform_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from agent_stack.tools.builtins import terminal
+
+    sh = tmp_path / "sh"
+    sh.write_text("#!/bin/sh\n")
+    sh.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))  # Termux keeps sh under $PREFIX/bin, not /bin
+    assert terminal.shell_command() == [str(sh), "-c"]
+    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
+    assert terminal.platform_line().startswith("Android (Termux)")
+    assert f"`{sh} -c <script>`" in terminal.platform_line()

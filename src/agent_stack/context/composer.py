@@ -21,6 +21,7 @@ from agent_stack.core.state import TodoStatus
 from agent_stack.memory import MemoryIndex
 from agent_stack.persistence.todos import SqliteTodoStore
 from agent_stack.skills import SkillRegistry
+from agent_stack.tools.builtins.terminal import platform_line
 
 __all__ = ["SystemPromptComposer"]
 
@@ -79,6 +80,7 @@ class SystemPromptComposer:
         # compaction the model still knows where the work is instead of guessing a path
         parts.append(
             f"{_ENV_HEADER}\n\nWorkspace: {self._workspace_root}\nToday: {date.today().isoformat()}"
+            f"\nPlatform: {platform_line()}"
         )
         return tuple(parts)
 
