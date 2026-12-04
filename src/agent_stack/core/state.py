@@ -2,9 +2,8 @@
 
 ``Checkpoint`` is a durable, semantic snapshot of run state at a loop boundary
 (Phase 10). SQLite is the index, so a checkpoint carries only counters and a status —
-never conversation content, which lives in the transcript files. ``AgentState``
-(full mutable state) arrives with a later phase; the loop today keeps its counters
-as locals.
+never conversation content, which lives in the transcript files. The loop keeps its
+counters as locals.
 """
 
 from __future__ import annotations

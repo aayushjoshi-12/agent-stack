@@ -13,11 +13,9 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from typing import Protocol
 
-from agent_stack.core.events import EPHEMERAL_EVENTS, AgentEvent, EventType
+from agent_stack.core.events import EPHEMERAL_EVENTS, TERMINAL_EVENTS, AgentEvent
 
 __all__ = ["EventAuditSink", "EventBus", "InMemoryEventBus"]
-
-_TERMINAL_EVENTS = frozenset({EventType.RUN_COMPLETED, EventType.RUN_FAILED})
 
 
 class EventAuditSink(Protocol):
@@ -81,7 +79,7 @@ class InMemoryEventBus:
             while True:
                 event = await queue.get()
                 yield event
-                if event.type in _TERMINAL_EVENTS:
+                if event.type in TERMINAL_EVENTS:
                     return
         finally:
             subscribers = self._subscribers.get(run_id)

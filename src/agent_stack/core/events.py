@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
-__all__ = ["EPHEMERAL_EVENTS", "AgentEvent", "EventType"]
+__all__ = ["EPHEMERAL_EVENTS", "TERMINAL_EVENTS", "AgentEvent", "EventType"]
 
 
 class EventType(StrEnum):
@@ -71,6 +71,8 @@ class EventType(StrEnum):
 #: Live-only events: the bus delivers them to current subscribers with ``sequence`` -1 and skips
 #: the durable event log and the audit sinks, so resume-by-sequence and replay never see them.
 EPHEMERAL_EVENTS = frozenset({EventType.ASSISTANT_DELTA})
+#: The events that end a run's stream.
+TERMINAL_EVENTS = frozenset({EventType.RUN_COMPLETED, EventType.RUN_FAILED})
 
 
 @dataclass(frozen=True)

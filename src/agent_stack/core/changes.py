@@ -14,7 +14,6 @@ from typing import Literal, Protocol
 
 __all__ = [
     "ChangeEntry",
-    "ChangeRecord",
     "ChangeRecorder",
     "ChangeStore",
     "FileDiff",
@@ -28,24 +27,13 @@ ChangeKind = Literal["created", "modified"]
 
 
 @dataclass(frozen=True)
-class ChangeRecord:
-    """One write or edit of one file, with where and when it happened."""
-
-    id: int
-    session_id: str
-    run_id: str
-    path: str  # relative to the workspace root, POSIX style
-    created_at: str
-
-
-@dataclass(frozen=True)
 class ChangeEntry:
     """One recorded edit with its full before/after text (what rewinding needs)."""
 
     id: int
     session_id: str
     run_id: str
-    path: str
+    path: str  # relative to the workspace root, POSIX style
     before: str | None
     after: str
     created_at: str

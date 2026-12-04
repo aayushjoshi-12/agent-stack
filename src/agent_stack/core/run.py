@@ -22,7 +22,7 @@ from langchain_core.messages import AIMessage
 from agent_stack.core.cancellation import CancellationToken
 from agent_stack.core.errors import RunCancelled, error_text
 from agent_stack.core.event_bus import EventBus
-from agent_stack.core.events import AgentEvent, EventType
+from agent_stack.core.events import TERMINAL_EVENTS, AgentEvent, EventType
 from agent_stack.core.images import Image, QueuedInput
 from agent_stack.core.run_context import (
     RunContext,
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
 
 __all__ = ["Run", "RunHandle", "RunManager", "RunRequest", "RunStatus"]
 
-_TERMINAL_EVENTS = frozenset({EventType.RUN_COMPLETED, EventType.RUN_FAILED})
 #: A subagent's approval events also go to its top-level run's stream (P49): the CLI, TUI and
 #: Telegram consume only that stream, so a child waiting for a human would otherwise hang.
 _APPROVAL_EVENTS = frozenset(
@@ -175,21 +174,13 @@ class RunManager:
         """Start later runs on ``runtime`` (a model switch); running ones keep theirs."""
         self._runtime = runtime
 
-    async def start(
-        self,
-        request: RunRequest,
-        *,
-        runtime: AgentRuntime | None = None,
-    ) -> RunHandle:
-        """Start a run against the wired runtime (or an explicit override).
+    async def start(self, request: RunRequest, runtime: AgentRuntime | None = None) -> RunHandle:
+        """Persist the run, subscribe for its events, and start executing it.
 
-        The override is how a subagent run executes against *its own* agent runtime;
+        ``runtime`` overrides the wired one: a subagent runs on its own agent's runtime;
         everything else (persistence, events, cancellation, inbox) is identical.
         """
-        return await self._start(request, runtime or self._runtime)
-
-    async def _start(self, request: RunRequest, runtime: AgentRuntime) -> RunHandle:
-        """Persist the run, subscribe for its events, and start executing it."""
+        runtime = runtime or self._runtime
         run = Run(
             id=uuid4().hex,
             session_id=request.session_id,
@@ -350,7 +341,7 @@ class RunManager:
                         root = up
                     if (root_queue := self._queues.get(root)) is not None:
                         root_queue.put_nowait(event)  # keeps the child's run and session ids
-                if event.type in _TERMINAL_EVENTS:
+                if event.type in TERMINAL_EVENTS:
                     break
                 next_event = asyncio.ensure_future(stream.__anext__())
         finally:
@@ -462,7 +453,7 @@ class RunManager:
             depth=depth,
             request=ctx.request if ctx is not None and ctx.run_id == parent_run_id else None,
         )
-        handle = await self._start(request, child_runtime)
+        handle = await self.start(request, child_runtime)
         return SubagentRun(run_id=handle.run_id, result=handle.result())
 
     async def get_run_view(self, run_id: str) -> RunView | None:

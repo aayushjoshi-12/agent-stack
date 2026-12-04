@@ -216,31 +216,18 @@ class AgentRuntime:
     subagents surround this loop; the loop itself does not grow branches for them.
 
     The ``model`` is expected to be already bound to the agent's tools by ``AgentFactory``.
+    Every collaborator past the model, tools and session store is optional:
 
-    When an ``event_bus`` is wired, the runtime emits the run lifecycle as
-    :class:`AgentEvent`s (:data:`~EventType.RUN_STARTED`, ``ASSISTANT_MESSAGE``,
-    ``TOOL_STARTED``/``TOOL_COMPLETED``, ``RUN_COMPLETED``/``RUN_FAILED``). With no bus,
-    the loop behaves exactly as before.
+    * ``event_bus``: the run is published as :class:`AgentEvent` values.
+    * ``session_lock``: runs (and ``compact``/``append_note``) on one session serialize.
+    * ``context_builder`` and ``system_parts``: bound what the model sees (resident system
+      parts, a budgeted message window, compaction); without them the base prompt goes over
+      the raw messages.
 
-    When a ``session_lock`` is wired, every run body is wrapped in the per-session lock,
-    so concurrent runs against the same session serialize.
-
-    ``run`` accepts an optional ``run_id`` (used for session creation and event emission),
-    an optional ``cancel`` token that is polled between loop iterations and around
-    tool execution, and an optional ``counters`` callback that receives the run's final
-    ``(step_count, tool_call_count)`` on success. Omitted, all behave exactly as before.
-
-    An optional ``checkpoint_store`` on ``run`` makes the loop durable: it writes
-    semantic checkpoints (AI message accepted, tool batch completed, run completed) and
-    records every executed tool call under the ``(run_id, tool_call_id)`` idempotency key,
-    so a resumed run skips calls that already completed instead of re-executing them.
-    With no store, the loop behaves exactly as before.
-
-    An optional ``context_builder`` bounds what the model sees: the loaded history is
-    ``compact``ed once, ``system_parts`` supplies the ordered resident system blocks, and
-    each iteration's input is built through the builder (system parts joined into one
-    ``SystemMessage`` followed by the recent window of history + new messages). With both
-    omitted, the loop sends the base prompt over the raw messages exactly as before.
+    ``run`` takes an optional ``cancel`` token (polled between steps and around tools), a
+    ``counters`` callback that gets the final ``(step_count, tool_call_count)`` (failed runs
+    included), and a ``checkpoint_store`` that writes checkpoints at loop boundaries and
+    records executed tool calls by ``(run_id, tool_call_id)``, so a resumed run skips them.
     """
 
     def __init__(
@@ -302,14 +289,12 @@ class AgentRuntime:
         notes: str | None = None,
         images: Sequence[Image] = (),
     ) -> AIMessage:
-        resolved_run_id = run_id or str(uuid4())
-
-        async def body() -> AIMessage:
+        async with self._locked(session_id):
             return await self._run_body(
                 session_id=session_id,
                 user_id=user_id,
                 message=message,
-                run_id=resolved_run_id,
+                run_id=run_id or str(uuid4()),
                 cancel=cancel,
                 counters=counters,
                 checkpoint_store=checkpoint_store,
@@ -319,10 +304,11 @@ class AgentRuntime:
                 images=images,
             )
 
+    def _locked(self, session_id: str) -> contextlib.AbstractAsyncContextManager[Any]:
+        """The session's lock, or a no-op when no lock manager is wired."""
         if self._session_lock is None:
-            return await body()
-        async with self._session_lock.lock(session_id):
-            return await body()
+            return contextlib.nullcontext()
+        return self._session_lock.lock(session_id)
 
     async def compact(self, session_id: str, focus: str | None = None) -> int:
         """Summarise a conversation now (``/compact``) and save the summary in its place.
@@ -330,9 +316,7 @@ class AgentRuntime:
         Returns how many messages were summarised (0: nothing since the last summary). Waits for
         a run on the session to finish first, so the marker never lands inside a run.
         """
-        async with (
-            self._session_lock.lock(session_id) if self._session_lock else contextlib.nullcontext()
-        ):
+        async with self._locked(session_id):
             history = answer_dangling_calls(await self._session_store.get_messages(session_id))
             recent = after_compaction(history)[1]
             if not recent:
@@ -351,9 +335,7 @@ class AgentRuntime:
 
     async def append_note(self, session_id: str, note: BaseMessage) -> None:
         """Add one message between runs (a merged branch's notes); waits for a running turn."""
-        async with (
-            self._session_lock.lock(session_id) if self._session_lock else contextlib.nullcontext()
-        ):
+        async with self._locked(session_id):
             await self._session_store.append_messages(session_id, [note])
 
     async def _run_body(
@@ -366,10 +348,10 @@ class AgentRuntime:
         cancel: CancellationToken | None,
         counters: Callable[[int, int], None] | None,
         checkpoint_store: CheckpointStore | None,
-        parent_run_id: str | None = None,
-        inbox: Callable[[bool], list[QueuedInput]] | None = None,
-        notes: str | None = None,
-        images: Sequence[Image] = (),
+        parent_run_id: str | None,
+        inbox: Callable[[bool], list[QueuedInput]] | None,
+        notes: str | None,
+        images: Sequence[Image],
     ) -> AIMessage:
         session = await self._session_store.get(session_id)
         if session is None:
@@ -377,7 +359,8 @@ class AgentRuntime:
                 id=session_id,
                 owner_id=user_id,
                 agent_name=self._agent.name,
-                metadata=self._workspace_stamp(),
+                # a new conversation remembers the folder it was started in (P59)
+                metadata={"workspace": str(self._workspace.root)} if self._workspace else {},
             )
             await self._session_store.save(session)
         stored_version = session.version
@@ -496,14 +479,13 @@ class AgentRuntime:
                     new_messages.append(response)
                     step_count += 1
 
-                    usage = usage_data(response)
-                    if usage is not None and self._context_builder is not None:
-                        self._context_builder.calibrate(
-                            summary_memo["raw_estimate"],
-                            int(usage["input_tokens"]),
-                            self._tool_overhead,
-                        )
-                    if usage is not None:
+                    if (usage := usage_data(response)) is not None:
+                        if self._context_builder is not None:
+                            self._context_builder.calibrate(
+                                summary_memo["raw_estimate"],
+                                int(usage["input_tokens"]),
+                                self._tool_overhead,
+                            )
                         await self._emit(
                             EventType.MODEL_USAGE,
                             run_id=run_id,
@@ -665,17 +647,16 @@ class AgentRuntime:
                     deadline += time.monotonic() - asked
                     self._check_cancelled(cancel)
                     runnable = [c for c in pending if str(c["id"]) not in rejected]
-
-                    def run_tools(batch: list[Any] = runnable) -> Awaitable[list[Any]]:
-                        return self._tool_executor.execute_many(
-                            batch,
-                            on_output=self._tool_output_emitter(
-                                run_id=run_id,
-                                session_id=session_id,
-                                parent_run_id=parent_run_id,
-                                tool_calls=batch,
-                            ),
-                        )
+                    run_tools = functools.partial(
+                        self._tool_executor.execute_many,
+                        runnable,
+                        on_output=self._tool_output_emitter(
+                            run_id=run_id,
+                            session_id=session_id,
+                            parent_run_id=parent_run_id,
+                            tool_calls=runnable,
+                        ),
+                    )
 
                     # Write-ahead: the calls reach the transcript before they run, their results
                     # right after, so a later failure or crash never hides that they ran (P54).
@@ -794,15 +775,11 @@ class AgentRuntime:
                     session, stored_version, session_id, new_messages, flushed, run_id
                 )
             )
-            if counters is not None:
-                counters(step_count, tool_call_count)
             raise
         except Exception as exc:
             await self._persist_partial(
                 session, stored_version, session_id, new_messages, flushed, run_id
             )
-            if counters is not None:  # a failed run still reports how far it got
-                counters(step_count, tool_call_count)
             await self._emit(
                 EventType.RUN_FAILED,
                 run_id=run_id,
@@ -811,9 +788,9 @@ class AgentRuntime:
                 data={"error": error_text(exc)},
             )
             raise
-
-        if counters is not None:
-            counters(step_count, tool_call_count)
+        finally:
+            if counters is not None:  # a failed run still reports how far it got
+                counters(step_count, tool_call_count)
         return response
 
     async def _wrap_up(
@@ -851,16 +828,11 @@ class AgentRuntime:
             return None
         if not isinstance(reply, AIMessage) or not reply.text.strip():
             return None
-        text = reply.text
         note = "(stopped at the time limit; what it found so far)"
         report: AIMessage = reply.model_copy(
-            update={"content": f"{note}\n\n{text}", "tool_calls": []}
+            update={"content": f"{note}\n\n{reply.text}", "tool_calls": []}
         )
         return report
-
-    def _workspace_stamp(self) -> dict[str, Any]:
-        """A new conversation remembers the folder it was started in (P59)."""
-        return {"workspace": str(self._workspace.root)} if self._workspace is not None else {}
 
     def _other_folder(self, session: Session) -> str | None:
         """A note for a conversation that continues in another folder than it last ran in."""

@@ -91,19 +91,10 @@ def truncate_bytes(raw: bytes, limit: int) -> str:
     marker = TRUNCATION_MARKER.encode("utf-8")
     keep = max(0, limit - len(marker))
     text = raw[:keep].decode("utf-8", errors="replace")
-    return _trim_to_bytes(text, keep) + TRUNCATION_MARKER
-
-
-def _trim_to_bytes(text: str, limit: int) -> str:
-    """Trim trailing characters until ``text`` encodes within ``limit`` bytes.
-
-    ``errors="replace"`` decoding can overshoot the budget by at most a couple of
-    bytes (a partial character becomes a three-byte replacement), so this loop
-    terminates after one or two iterations.
-    """
-    while text and len(text.encode("utf-8")) > limit:
+    # a partial character became a three-byte U+FFFD: trim back under the budget
+    while text and len(text.encode("utf-8")) > keep:
         text = text[:-1]
-    return text
+    return text + TRUNCATION_MARKER
 
 
 @dataclass(frozen=True)
@@ -172,15 +163,6 @@ def _without_leading_tool_results(messages: Sequence[BaseMessage]) -> list[BaseM
     return rest
 
 
-def _recent(history: Sequence[BaseMessage], window: int) -> list[BaseMessage]:
-    """The last ``window`` messages, never starting on an orphaned tool result.
-
-    A cut that lands between an assistant message and its tool results would leave
-    ToolMessages whose tool call the model can no longer see, which providers reject.
-    """
-    return _without_leading_tool_results(history[-window:])
-
-
 class ContextBuilder:
     """Assembles bounded contexts and compacts oversized conversation history.
 
@@ -227,7 +209,8 @@ class ContextBuilder:
         oldest messages. Stored messages are never changed; the model sees copies.
         """
         system = tuple(self._fit_system_parts(system_parts))
-        messages = _recent(history, self.recent_window)
+        # never start on a tool result whose call was cut off: providers reject it
+        messages = _without_leading_tool_results(history[-self.recent_window :])
         if pinned is not None and pinned not in messages:
             messages = [pinned, *_without_leading_tool_results(messages)]
         if self.max_tokens is not None:
