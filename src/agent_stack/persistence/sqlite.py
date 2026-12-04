@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -184,7 +185,7 @@ class SqliteRunStore:
                 now,
                 None,
                 run.error,
-                "{}",
+                json.dumps({"pid": os.getpid()}),  # kept on update: the process that started it
             ),
         )
 
@@ -203,13 +204,17 @@ class SqliteRunStore:
         return [_row_to_run(row) for row in rows]
 
     async def list_incomplete(self) -> list[Run]:
-        """Return runs that are still pending, running or awaiting approval (for recovery)."""
+        """Runs left pending, running or awaiting approval by a process that is gone (recovery).
+
+        Another agent-stack process (the TUI and the web app open at once) shares this database:
+        its runs are live, not stale, while that process is running.
+        """
         statuses = sorted(status.value for status in LIVE_RUN_STATUSES)
         marks = ", ".join("?" for _ in statuses)
         rows = await self._db.query(
             f"SELECT * FROM runs WHERE status IN ({marks}) ORDER BY id", tuple(statuses)
         )
-        return [_row_to_run(row) for row in rows]
+        return [_row_to_run(row) for row in rows if not _owner_alive(row["metadata_json"])]
 
 
 class SqliteCheckpointStore:
@@ -654,6 +659,25 @@ def _row_to_session(row: sqlite3.Row) -> Session:
         created_at=None if row["created_at"] is None else str(row["created_at"]),
         updated_at=None if row["updated_at"] is None else str(row["updated_at"]),
     )
+
+
+def _owner_alive(metadata_json: str | None) -> bool:
+    """Whether the process that started a run is still running (no pid recorded: assume not)."""
+    try:
+        pid = int(json.loads(metadata_json or "{}").get("pid", 0))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # it exists, owned by someone else
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _row_to_run(row: sqlite3.Row) -> Run:

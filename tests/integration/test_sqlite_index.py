@@ -6,6 +6,8 @@ content and **no** artifact bytes. The conversation lives in files; SQLite only 
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -179,7 +181,11 @@ async def test_list_incomplete_finds_running_runs(db: SqliteDatabase) -> None:
     await store.save(Run(id="r2", session_id="s1", status=RunStatus.RUNNING))
     await store.save(Run(id="r3", session_id="s1", status=RunStatus.COMPLETED))
     await store.save(Run(id="r4", session_id="s1", status=RunStatus.WAITING_APPROVAL))
+    assert await store.list_incomplete() == []  # this process started them and is alive
 
+    dead = subprocess.Popen(["true"])  # a process that has exited: the runs' owner is gone
+    dead.wait()
+    await db.execute("UPDATE runs SET metadata_json = ?", (json.dumps({"pid": dead.pid}),))
     incomplete = await store.list_incomplete()
 
     assert {run.id for run in incomplete} == {"r1", "r2", "r4"}

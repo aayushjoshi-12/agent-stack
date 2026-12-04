@@ -109,3 +109,31 @@ def test_answer_dangling_calls_fills_in_place() -> None:
     assert repaired[3].tool_call_id == "b1"  # type: ignore[union-attr]
     assert "outcome unknown" in str(repaired[3].content)
     assert answer_dangling_calls(repaired) == repaired  # a whole history is left alone
+
+
+@pytest.mark.integration
+async def test_the_history_shows_a_cut_off_call_as_outcome_unknown(tmp_path: Any) -> None:
+    from pathlib import Path
+
+    from agent_stack.core.session import Session
+    from tests.integration.test_changes import _world
+
+    w = _world(Path(tmp_path), FakeChatModel([]))
+    store = w.app.session_store
+    await store.save(Session(id="s9", owner_id="u1", agent_name="default"))
+    await store.append_messages(
+        "s9",
+        [
+            HumanMessage(content="go"),
+            AIMessage(content="", tool_calls=[call("a", id="a1"), call("b", id="b1")]),
+            ToolMessage(content="a done", tool_call_id="a1"),
+            HumanMessage(content="next turn"),
+            AIMessage(content="", tool_calls=[call("c", id="c1")]),  # its run may still be live
+        ],
+    )
+
+    rows = {r.text: r.result for r in await w.app.session_history("s9") if r.kind == "tool"}
+
+    assert rows["a"] == "a done"
+    assert "outcome unknown" in str(rows["b"])  # the conversation moved on without it
+    assert rows["c"] is None  # nothing says its run is over

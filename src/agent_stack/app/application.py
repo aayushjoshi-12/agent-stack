@@ -52,8 +52,8 @@ from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.factory import AgentFactory
 from agent_stack.core.images import Image, block_name, content_text, placeholder
-from agent_stack.core.run import Run, RunHandle, RunManager, RunRequest
-from agent_stack.core.runtime import usage_data
+from agent_stack.core.run import LIVE_RUN_STATUSES, Run, RunHandle, RunManager, RunRequest
+from agent_stack.core.runtime import OUTCOME_UNKNOWN, usage_data
 from agent_stack.core.session import BranchingSessionStore, Session, SessionStore
 from agent_stack.gateways.base import (
     HistoryItem,
@@ -115,6 +115,7 @@ class Application:
     #: The facts kept for each user (P21), which the user can list, edit and forget.
     memory_store: MemoryStore | None = None
     _mcp_started: asyncio.Task[None] | None = field(default=None, repr=False)
+    _runs_recovered: bool = field(default=False, repr=False)
     _suggesting: dict[str, asyncio.Task[None]] = field(default_factory=dict, repr=False)
     _background: set[asyncio.Task[None]] = field(default_factory=set, repr=False)
 
@@ -133,6 +134,7 @@ class Application:
         if parent_run_id is None:  # a subagent runs inside its parent's already-checked budget
             await self._check_budget(envelope.session)
             await self.start_mcp()
+            await self._recover_runs()
         text = envelope.text
         if parent_run_id is None:
             # "/mcp__server__prompt args" carries the prompt, "/skill args" the skill
@@ -339,6 +341,19 @@ class Application:
             self.run_manager.use_runtime(self.factory.create(agent))
             self.agent = agent
         return self.agent.model
+
+    async def _recover_runs(self) -> None:
+        """Once per process, before its first run: mark runs a crashed process left open FAILED."""
+        if self._runs_recovered:
+            return
+        self._runs_recovered = True
+        try:
+            count = await self.run_manager.recover()
+        except Exception:
+            _LOG.exception("run recovery failed")
+            return
+        if count:
+            _LOG.warning("marked %d run(s) left open by an earlier crash as failed", count)
 
     async def start_mcp(self) -> None:
         """Start the MCP servers once and give their tools to the main agent (never raises)."""
@@ -576,11 +591,26 @@ class Application:
         if hasattr(store, "records"):  # which run wrote each line (the web hides a live one)
             lines = [r.run_id for r in await store.records(session_id) if r.kind != "event"]
             runs = lines if len(lines) == len(messages) else runs
+        # A call its run never answered (it died mid-call, P54) gets the stand-in the model reads,
+        # once a later message shows the run moved on or that run is no longer live.
+        later_turn = False
+        for message, run in reversed(list(zip(messages, runs, strict=True))):
+            if isinstance(message, AIMessage) and message.tool_calls:
+                gone = later_turn or (run and await self._run_finished(run))
+                for call in message.tool_calls:
+                    if gone and str(call["id"]) not in results:
+                        results[str(call["id"])] = OUTCOME_UNKNOWN
+            if not isinstance(message, ToolMessage):
+                later_turn = True
         return [
             replace(item, run_id=run)
             for message, run in zip(messages, runs, strict=True)
             for item in _history_items(message, results)
         ]
+
+    async def _run_finished(self, run_id: str) -> bool:
+        run = await self.run_manager.get_run(run_id)
+        return run is not None and run.status not in LIVE_RUN_STATUSES
 
     async def session_image(self, session_id: str, name: str) -> bytes | None:
         """A stored image of a conversation (P44) by its file name; None when there is none."""
