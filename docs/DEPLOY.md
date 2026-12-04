@@ -31,9 +31,11 @@ process. `agent-stack service install` makes it start at login or boot. Conversa
    AGENT_STACK_TELEGRAM_USERS=<your Telegram user id>
    AGENT_STACK_TELEGRAM_PRINCIPAL=tui:local-user    # same chats as the TUI and web
    ```
-4. **Try it in the foreground:** `cd ~/work && agent-stack serve`. It prints what is on and where.
+4. **Try it in the foreground:** `make serve WORKSPACE=~/work` from the checkout (or
+   `cd ~/work && agent-stack serve` after `make install-tool`). It prints what is on and where.
    Open `http://<tailscale-ip>:8765` from your phone or laptop on the tailnet and enter the token.
-5. **Make it a service:** `cd ~/work && agent-stack service install`. It writes the platform's
+5. **Make it a service:** `make service WORKSPACE=~/work` from the checkout (it builds the UI
+   first; `make service-uninstall WORKSPACE=~/work` removes it). It writes the platform's
    file and prints the commands that turn it on:
    - Linux: `systemctl --user enable --now agent-stack`, and `loginctl enable-linger $USER`.
    - macOS: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.agent-stack.serve.plist`.

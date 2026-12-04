@@ -1,12 +1,14 @@
-.PHONY: help install install-tool check fmt run clean
+.PHONY: help install install-tool web-static serve service service-uninstall check fmt run clean
 
 .DEFAULT_GOAL := help
 
 UV ?= uv
+# The folder `serve` and the service work in; a parent of your projects (make service WORKSPACE=~/work)
+WORKSPACE ?= $(CURDIR)
 
 # A target with a trailing `## description` shows up here.
 help: ## show this list
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 install: ## install the project and dev dependencies (uv sync, npm ci in web/)
 	$(UV) sync
@@ -14,6 +16,18 @@ install: ## install the project and dev dependencies (uv sync, npm ci in web/)
 
 install-tool: ## put agent-stack on PATH (editable)
 	$(UV) tool install --editable .
+
+web-static: ## build the web UI that `serve` hands out (web/out)
+	cd web && npm ci && npm run --silent build:static
+
+serve: web-static ## run web and Telegram in the foreground, in WORKSPACE
+	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack serve
+
+service: web-static ## start `serve` at login/boot (systemd, launchd, Termux, Windows), in WORKSPACE
+	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack service install
+
+service-uninstall: ## remove that service file (prints the command that stops it first)
+	cd $(WORKSPACE) && $(UV) run --project $(CURDIR) agent-stack service uninstall
 
 # The commit gate, run concurrently: ruff (lint and format check), strict mypy, pytest, and the
 # web's Biome, tsc and tests.
