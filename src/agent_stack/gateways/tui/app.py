@@ -126,13 +126,12 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         self,
         application: Application,
         *,
-        principal: str = "local-user",
         session_id: str | None = None,
         resume: bool = False,
     ) -> None:
         super().__init__()
         self.application = application
-        self._principal = IdentityResolver().resolve("tui", principal)
+        self._principal = IdentityResolver().resolve("tui", "local-user")
         self._resume = resume  # open ``session_id``'s history at startup
 
         for theme in THEMES:

@@ -19,7 +19,7 @@ from textual.app import App
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.gateways.base import Image, MessageEnvelope
 from agent_stack.gateways.tui.chrome import PromptArea, Welcome
-from agent_stack.gateways.tui.render import tool_args_lines, tool_detail
+from agent_stack.gateways.tui.render import approval_detail, tool_args_lines, tool_detail
 from agent_stack.gateways.tui.rows import (
     AgentMessage,
     Disclosure,
@@ -170,12 +170,11 @@ class RunsMixin(App[None]):
         """Pause on the card and ask the human; the answer goes back through the Application."""
         call_id = str(event.data.get("tool_call_id", ""))
         tool = str(event.data.get("tool", "tool"))
-        args = event.data.get("args")
         card = tab.cards.get(call_id)
         if card is not None:
             card.await_approval()
         tab.awaiting += 1
-        detail = tool_detail(args) if tool == "run_command" else tool_args_lines(args)
+        detail = approval_detail(tool, event.data.get("args"))
         approval_id = str(event.data.get("approval_id", ""))
 
         def answer(approved: bool | None) -> None:
@@ -252,11 +251,10 @@ class RunsMixin(App[None]):
             if streamed is not None:
                 streamed.remove()
             return
+        self._bump_tokens(tab, content)
         if streamed is not None:
-            self._bump_tokens(tab, content)
             streamed.settle(content)
             return
-        self._bump_tokens(tab, content)
         self._remove_welcome(tab)
         tab.mount(AgentMessage(content))
 

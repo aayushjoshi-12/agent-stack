@@ -122,16 +122,10 @@ class StatusMixin(App[None]):
         )
 
 
-def _short(text: str, width: int) -> str:
-    """Truncate `text` to `width` columns with a trailing ellipsis."""
-    return text if len(text) <= width else text[: width - 1] + "…"
-
-
 def _short_path(path: Path, width: int) -> str:
-    """Render a workspace path with a ``~/`` prefix when it sits under home."""
+    """A workspace path with a ``~/`` prefix when it sits under home, cut to ``width`` with ``…``."""
     try:
-        rel = path.expanduser().resolve().relative_to(Path.home())
-        text = "~/" + str(rel)
+        text = "~/" + str(path.expanduser().resolve().relative_to(Path.home()))
     except ValueError:
         text = str(path)
-    return _short(text, width)
+    return text if len(text) <= width else text[: width - 1] + "…"

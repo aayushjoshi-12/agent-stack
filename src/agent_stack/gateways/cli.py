@@ -26,13 +26,11 @@ from agent_stack.app.application import (
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.gateways.base import MessageEnvelope, image_paths, load_images, usage_summary
 from agent_stack.gateways.tui.render import (
+    approval_detail,
     assistant_block,
     failure_block,
     reasoning_block,
     subagent_block,
-    tool_args_lines,
-    tool_detail,
-    tool_output_text,
     tool_started_block,
 )
 
@@ -50,13 +48,12 @@ def print_event(console: Console, event: AgentEvent) -> None:
     elif event.type is EventType.TOOL_STARTED:
         console.print(tool_started_block(event))
     elif event.type is EventType.TOOL_OUTPUT:
-        console.print(Text(tool_output_text(event)), end="")  # raw text: never markup
+        console.print(Text(str(event.data.get("chunk", ""))), end="")  # raw text: never markup
     elif event.type is EventType.RUN_FAILED:
         console.print(failure_block(event))
     elif event.type is EventType.APPROVAL_REQUIRED:
         tool = str(event.data.get("tool", "tool"))
-        args = event.data.get("args")
-        detail = tool_detail(args) if tool == "run_command" else tool_args_lines(args)
+        detail = approval_detail(tool, event.data.get("args"))
         console.print(f"[bold yellow]approval needed:[/] {escape(tool)} {escape(detail)}")
     elif event.type is EventType.SUBAGENT_STARTED:
         console.print(subagent_block(event, done=False))
@@ -122,7 +119,6 @@ class LineGateway:
 async def run_cli(
     application: Application,
     *,
-    principal: str = "local-user",
     instream: TextIO | None = None,
     out: Console | None = None,
 ) -> None:
@@ -138,8 +134,7 @@ async def run_cli(
 
     gateway = LineGateway(out=console, approver=ask)
 
-    identity = IdentityResolver()
-    principal_id = identity.resolve("cli", principal)
+    principal_id = IdentityResolver().resolve("cli", "local-user")
     session = await SessionResolver(application.session_store, application.agent.name).resolve(
         principal_id
     )

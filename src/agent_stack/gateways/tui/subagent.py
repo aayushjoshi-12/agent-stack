@@ -84,7 +84,7 @@ class SubagentScreen(ModalScreen[None]):
     async def on_mount(self) -> None:
         self._paint()
         await self._poll()
-        self._timer = self.set_interval(_POLL_SECONDS, self._poll)
+        self.set_interval(_POLL_SECONDS, self._poll)
         self.set_interval(0.1, self._tick)
 
     async def _poll(self) -> None:

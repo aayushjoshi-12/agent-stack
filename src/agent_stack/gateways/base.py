@@ -232,11 +232,11 @@ class HistoryItem:
     run_id: str = ""
 
 
-#: A prompt token that may name a file: ``@path``, a quoted path, or one with ``\ `` escapes.
 #: A pasted image's place in a prompt (the TUI shows this instead of the file's path).
 IMAGE_MARK_RE = re.compile(r"\[Image #(\d+)\]")
 #: Where a dropped image path with unescaped spaces may end (``/T/Screenshot 1.40.27.png``).
 _IMAGE_END_RE = re.compile(r"\.(?:png|jpe?g|webp|gif)(?=\s|$)", re.IGNORECASE)
+#: A prompt token that may name a file: ``@path``, a quoted path, or one with ``\ `` escapes.
 _PATH_TOKEN_RE = re.compile(r"""(?<!\S)(@?)(?:'([^']+)'|"([^"]+)"|((?:\\ |\S)+))""")
 
 
@@ -262,10 +262,8 @@ def image_paths(text: str, base: Path | None = None) -> tuple[str, list[Path]]:
         found.append(path)
         return ""
 
-    text_in = text
-    text = _spaced_paths(text, found)
-    rest = _PATH_TOKEN_RE.sub(take, text)
-    return (re.sub(r"[ \t]{2,}", " ", rest).strip() if found else text_in), found
+    rest = _PATH_TOKEN_RE.sub(take, _spaced_paths(text, found))
+    return (re.sub(r"[ \t]{2,}", " ", rest).strip() if found else text), found
 
 
 def _spaced_paths(text: str, found: list[Path]) -> str:

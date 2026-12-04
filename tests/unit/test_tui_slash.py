@@ -106,6 +106,17 @@ async def test_unknown_commands_are_refused_but_paths_are_ordinary_text() -> Non
         assert [env.text for env, _, _ in fake.sent] == ["/etc/hosts looks odd"]
 
 
+async def test_slash_agent_and_at_name_ask_the_model_to_delegate() -> None:
+    for typed in ("/agent helper fix the docs", "@helper fix the docs"):
+        app, fake = _app()
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.query_one("#prompt", PromptArea).load_text(typed)
+            await pilot.press("enter")
+            await _settle(pilot)
+        sent = [env.text for env, _, _ in fake.sent]
+        assert sent == ["Delegate this task to the `helper` subagent: fix the docs"], typed
+
+
 async def test_shift_tab_and_slash_mode_switch_auto_mode_and_show_it() -> None:
     app, fake = _app()
     async with app.run_test(size=(120, 40)) as pilot:

@@ -322,15 +322,13 @@ class CommandsMixin(App[None]):
         command = bool(_COMMAND_RE.match(text.strip()))
         rest, typed = image_paths(text)
         paths = [*event.images, *typed]  # pasted ones ([Image #N] stays in the text), then typed
-        if paths and not typed:
-            rest = text
         if self.tab.running and not command:
             try:
                 queued_images = load_images(paths)
             except (OSError, ValueError) as exc:
                 self.notify(str(exc), severity="error")
                 return
-            await self._queue_input(rest if paths else text, queued_images)
+            await self._queue_input(rest, queued_images)
             return
         prompt = self.query_one("#prompt", PromptArea)
         if command and text.strip()[1:].split()[0].lower() in self._builtins():
@@ -350,8 +348,13 @@ class CommandsMixin(App[None]):
         if command:
             names = {c.name.lower().replace("_", "-") for c in self.application.slash_commands()}
             word = text.strip()[1:].split()[0].lower()
-            # an MCP prompt is checked by the application (its servers may still be starting)
-            if not word.startswith("mcp__") and word.replace("_", "-") not in names:
+            # an MCP prompt is checked by the application (its servers may still be starting);
+            # /agent is a delegation, handled when the prompt is sent
+            if (
+                word != "agent"
+                and not word.startswith("mcp__")
+                and word.replace("_", "-") not in names
+            ):
                 self.notify(
                     f"Unknown command {text.split()[0]}. Type / to see them.", severity="warning"
                 )

@@ -305,7 +305,7 @@ HELP = (
             ("ctrl+o", "switch to an earlier conversation"),
             ("ctrl+g", "files the agent changed, with their diffs"),
             ("ctrl+b", "show or hide the context sidebar"),
-            ("ctrl+t", "switch dark / light theme"),
+            ("ctrl+t", "choose a colour theme"),
             ("ctrl+c", "cancel the run; press again to quit"),
             ("ctrl+q", "quit"),
             ("f1", "this help"),

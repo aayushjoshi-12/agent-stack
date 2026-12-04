@@ -1,5 +1,5 @@
-"""Pure event → Rich rendering helpers shared by the line REPL, plus the small text helpers
-the TUI widgets use (``diff_kind``, ``tool_detail``, ``tool_args_lines``).
+"""Pure event → Rich rendering helpers for the line REPL, plus the small text helpers both
+gateways use (``diff_kind``, ``tool_detail``, ``tool_args_lines``, ``approval_detail``).
 
 The REPL prints with Rich styles named after the terminal's own palette; the Textual TUI
 styles through theme variables instead (``styles.tcss``, ``rows.py``). These functions hold
@@ -16,6 +16,7 @@ from rich.text import Text
 from agent_stack.core.events import AgentEvent
 
 __all__ = [
+    "approval_detail",
     "assistant_block",
     "diff_kind",
     "failure_block",
@@ -23,7 +24,6 @@ __all__ = [
     "subagent_block",
     "tool_args_lines",
     "tool_detail",
-    "tool_output_text",
     "tool_started_block",
 ]
 
@@ -60,8 +60,8 @@ def _command(args: Any) -> str | None:
     return str(raw)
 
 
-def _detail(args: Any) -> str | None:
-    """A short, useful summary for a tool call: its command, else its first short arg."""
+def tool_detail(args: Any) -> str:
+    """The short header detail of a call: its command, else its first short argument."""
     command = _command(args)
     if command:
         return command
@@ -69,23 +69,18 @@ def _detail(args: Any) -> str | None:
         for value in args.values():
             if isinstance(value, str) and len(value) < 40:
                 return value
-    return None
+    return ""
 
 
 def tool_started_block(event: AgentEvent) -> Text:
     """A tool call as one REPL row: ``→ <tool> <command-or-arg>``."""
     line = Text("→ ")
     line.append(str(event.data.get("tool", "tool")), style=_TOOL)
-    detail = _detail(event.data.get("args"))
+    detail = tool_detail(event.data.get("args"))
     if detail:
         line.append("  ")
         line.append(detail)
     return line
-
-
-def tool_output_text(event: AgentEvent) -> str:
-    """The raw text chunk carried by a ``tool.output`` event."""
-    return str(event.data.get("chunk", ""))
 
 
 def diff_kind(line: str) -> str:
@@ -116,9 +111,9 @@ def tool_args_lines(args: Any) -> str:
     return "\n".join(lines)
 
 
-def tool_detail(args: Any) -> str:
-    """The short header detail of a call: its command, else its first short argument."""
-    return _detail(args) or ""
+def approval_detail(tool: str, args: Any) -> str:
+    """What an approval question shows: the command for ``run_command``, else every argument."""
+    return tool_detail(args) if tool == "run_command" else tool_args_lines(args)
 
 
 def subagent_block(event: AgentEvent, *, done: bool) -> Text:
