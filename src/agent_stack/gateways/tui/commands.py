@@ -15,7 +15,7 @@ from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
 from agent_stack.app.application import parse_export_args
-from agent_stack.gateways.base import Image, image_paths, load_images
+from agent_stack.gateways.base import IMAGE_MARK_RE, Image, image_paths, load_images
 from agent_stack.gateways.tui.chrome import PromptArea
 from agent_stack.gateways.tui.rows import UserMessage
 from agent_stack.gateways.tui.screens import MemoriesScreen
@@ -136,8 +136,15 @@ class CommandsMixin(App[None]):
     def _show_attachments(self, text: str) -> None:
         """One chip per image the prompt attaches (``@path`` or a pasted path), before sending."""
         chips = self.query_one("#attachments", Static)
-        names = [path.name for path in image_paths(text)[1]] if "." in text else []
-        chips.update("  ".join(f"[b]image:[/b] {escape(name)}" for name in names))
+        prompt = self.query_one("#prompt", PromptArea)
+        marked = [
+            f"[b]Image #{n}[/b] {escape(prompt.pasted[n].name)}"
+            for n in map(int, IMAGE_MARK_RE.findall(text))
+            if n in prompt.pasted
+        ]
+        typed = [path.name for path in image_paths(text)[1]] if "." in text else []
+        names = marked + [f"[b]image:[/b] {escape(name)}" for name in typed]
+        chips.update("  ".join(names))
         chips.display = bool(names)
 
     async def action_quit_app(self) -> None:
@@ -313,7 +320,10 @@ class CommandsMixin(App[None]):
             self.exit()
             return
         command = bool(_COMMAND_RE.match(text.strip()))
-        rest, paths = image_paths(text)
+        rest, typed = image_paths(text)
+        paths = [*event.images, *typed]  # pasted ones ([Image #N] stays in the text), then typed
+        if paths and not typed:
+            rest = text
         if self.tab.running and not command:
             try:
                 queued_images = load_images(paths)
@@ -359,7 +369,7 @@ class CommandsMixin(App[None]):
             # and quitting never leaves an empty conversation behind.
             tab.session_id = await self.application.new_session(self._principal)
         if tab.title is None:
-            tab.title = text or images[0].name
+            tab.title = IMAGE_MARK_RE.sub("", text).strip() or images[0].name
             await self._name_session(tab.session_id, tab.title)
         self._bump_tokens(tab, text)
         bubble = UserMessage(text, images=[image.name for image in images])

@@ -105,6 +105,10 @@ def test_image_paths_finds_at_paths_and_pasted_paths(tmp_path: Path) -> None:
     rest, found = image_paths(f"'{tmp_path / 'My Shot.png'}'", tmp_path)
     assert rest == "" and found == [tmp_path / "My Shot.png"]
 
+    dropped = str(tmp_path / "My Shot.png")  # a terminal drop: bare spaces, no quotes
+    rest, found = image_paths(f"{dropped} can you see this", tmp_path)
+    assert rest == "can you see this" and found == [tmp_path / "My Shot.png"]
+
     for kept in ("rename shot.png to b.png", "@notes.txt", "@missing.png", "@explorer find it"):
         assert image_paths(kept, tmp_path) == (kept, [])
 
@@ -161,6 +165,34 @@ async def test_tui_shows_a_chip_and_sends_the_image(
     envelope = application.sent[0][0]
     assert envelope.text == "what is in" and [i.name for i in envelope.images] == ["shot.png"]
     assert envelope.images[0].data == RED
+
+
+async def test_tui_turns_a_dropped_image_into_an_image_mark(tmp_path: Path) -> None:
+    from textual import events
+
+    dropped = tmp_path / "Screenshot 2026-12-04 at 15.40.27.png"
+    dropped.write_bytes(RED)
+    application = FakeApplication()
+    app = TuiApp(application, session_id="s1")  # type: ignore[arg-type]
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        prompt = app.query_one("#prompt", PromptArea)
+        prompt.focus()
+        prompt.post_message(events.Paste(str(dropped)))
+        await pilot.pause()
+        assert prompt.text == "[Image #1] "  # the mark, not the long path
+        chips = app.query_one("#attachments")
+        assert "Image #1" in str(chips.render()) and dropped.name in str(chips.render())
+        prompt.insert("can you see this")
+        await pilot.press("enter")
+        for _ in range(6):
+            await pilot.pause()
+        row = str(app.tab.query(UserMessage).first().render())
+        assert f"[Image #1: {dropped.name}]" in row
+
+    envelope = application.sent[0][0]
+    assert envelope.text == "[Image #1] can you see this"
+    assert [i.name for i in envelope.images] == [dropped.name]
 
 
 async def test_tui_queues_an_image_into_a_working_run(

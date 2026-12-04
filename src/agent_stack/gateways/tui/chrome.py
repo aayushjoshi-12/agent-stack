@@ -8,6 +8,7 @@ They hold no runtime state beyond their own presentation; the app fills the side
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, ClassVar
 
 from textual import events
@@ -17,6 +18,8 @@ from textual.markup import escape
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import OptionList, Static, TextArea
+
+from agent_stack.gateways.base import IMAGE_MARK_RE, image_paths
 
 __all__ = ["HelpScreen", "PromptArea", "Sidebar", "SidebarState", "Welcome"]
 
@@ -32,9 +35,10 @@ class PromptArea(TextArea):
     class Submitted(Message):
         """Posted when the user presses Enter on non-empty text."""
 
-        def __init__(self, text: str) -> None:
+        def __init__(self, text: str, images: tuple[Path, ...] = ()) -> None:
             super().__init__()
             self.text = text
+            self.images = images  # what its [Image #N] marks stand for, in order
 
     def __init__(self, **kwargs: object) -> None:
         super().__init__(
@@ -47,6 +51,30 @@ class PromptArea(TextArea):
         self._history: list[str] = []
         self._cursor = 0  # == len(history) when editing a fresh message
         self._draft = ""
+        #: Pasted or dropped images by number: the prompt shows ``[Image #N]``, not the path.
+        #: Numbers only grow, so a message recalled from history still finds its images.
+        self.pasted: dict[int, Path] = {}
+
+    def images_in(self, text: str) -> tuple[Path, ...]:
+        """The pasted images whose ``[Image #N]`` marks are in ``text``, in order."""
+        return tuple(
+            self.pasted[n] for n in map(int, IMAGE_MARK_RE.findall(text)) if n in self.pasted
+        )
+
+    async def _on_paste(self, event: events.Paste) -> None:
+        """A pasted or dropped image file becomes an ``[Image #N]`` mark, like a chip."""
+        rest, paths = image_paths(event.text.strip())
+        if not paths or rest:
+            await super()._on_paste(event)
+            return
+        event.stop()
+        event.prevent_default()
+        marks = []
+        for path in paths:
+            number = max(self.pasted, default=0) + 1
+            self.pasted[number] = path
+            marks.append(f"[Image #{number}]")
+        self.insert(" ".join(marks) + " ")
 
     def _completions(self) -> OptionList | None:
         """The ``/`` completion list, when it is showing."""
@@ -136,7 +164,7 @@ class PromptArea(TextArea):
         if not self._history or self._history[-1] != text:
             self._history.append(text)
         self._cursor = len(self._history)
-        self.post_message(self.Submitted(text))
+        self.post_message(self.Submitted(text, self.images_in(text)))
 
     def clear_text(self) -> None:
         self.load_text("")

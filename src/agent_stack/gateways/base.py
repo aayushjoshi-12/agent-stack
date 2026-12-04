@@ -231,6 +231,10 @@ class HistoryItem:
 
 
 #: A prompt token that may name a file: ``@path``, a quoted path, or one with ``\ `` escapes.
+#: A pasted image's place in a prompt (the TUI shows this instead of the file's path).
+IMAGE_MARK_RE = re.compile(r"\[Image #(\d+)\]")
+#: Where a dropped image path with unescaped spaces may end (``/T/Screenshot 1.40.27.png``).
+_IMAGE_END_RE = re.compile(r"\.(?:png|jpe?g|webp|gif)(?=\s|$)", re.IGNORECASE)
 _PATH_TOKEN_RE = re.compile(r"""(?<!\S)(@?)(?:'([^']+)'|"([^"]+)"|((?:\\ |\S)+))""")
 
 
@@ -256,8 +260,33 @@ def image_paths(text: str, base: Path | None = None) -> tuple[str, list[Path]]:
         found.append(path)
         return ""
 
+    text_in = text
+    text = _spaced_paths(text, found)
     rest = _PATH_TOKEN_RE.sub(take, text)
-    return (re.sub(r"[ \t]{2,}", " ", rest).strip() if found else text), found
+    return (re.sub(r"[ \t]{2,}", " ", rest).strip() if found else text_in), found
+
+
+def _spaced_paths(text: str, found: list[Path]) -> str:
+    """Take out absolute image paths pasted with bare spaces (terminals drop files like that):
+    from each ``/`` or ``~`` that starts a word, the shortest stretch to an image suffix that
+    names an existing file."""
+    out, at = [], 0
+    for start in (m.start() for m in re.finditer(r"(?<!\S)[/~]", text)):
+        if start < at:
+            continue
+        for end in _IMAGE_END_RE.finditer(text, start):
+            candidate = text[start : end.end()]
+            if "\n" in candidate:
+                break
+            if " " not in candidate or "\\ " in candidate:
+                continue  # one word, or escaped: the token pass handles it
+            path = Path(candidate).expanduser()
+            if path.is_file():
+                found.append(path)
+                out.append(text[at:start])
+                at = end.end()
+                break
+    return "".join(out) + text[at:] if out else text
 
 
 def load_images(paths: Sequence[Path]) -> tuple[Image, ...]:

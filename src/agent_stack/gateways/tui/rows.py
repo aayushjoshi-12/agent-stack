@@ -22,6 +22,7 @@ from textual.markup import escape
 from textual.message import Message
 from textual.widgets import Markdown, Static
 
+from agent_stack.gateways.base import IMAGE_MARK_RE
 from agent_stack.gateways.tui.render import diff_kind
 
 __all__ = [
@@ -129,7 +130,14 @@ class UserMessage(Static):
     """What the user typed: a raised panel with an accent bar."""
 
     def __init__(self, text: str, *, queued: bool = False, images: Sequence[str] = ()) -> None:
-        marks = "\n".join(f"[dim]\\[image: {escape(name)}][/]" for name in images)
+        numbers = IMAGE_MARK_RE.findall(text)  # pasted images first, by the marks in the text
+        labels = [
+            f"Image #{numbers[i]}" if i < len(numbers) else "image" for i in range(len(images))
+        ]
+        marks = "\n".join(
+            f"[dim]\\[{label}: {escape(name)}][/]"
+            for label, name in zip(labels, images, strict=True)
+        )
         shown = "\n".join(part for part in (escape(text), marks) if part) + (
             "\n[dim]queued: read at the agent's next step · up arrow to edit or cancel[/]"
             if queued
