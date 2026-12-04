@@ -80,7 +80,7 @@ async def test_branches_ref_and_files(tmp_path: Path) -> None:
     assert (w.workspace / "a.txt").read_text() == "v2\n"  # the reference was to the last turn
 
     await gateway.handle_update(_message("/branches"))
-    assert "<pre>" in api.sent[-1][1] and "a.txt" in api.sent[-1][1]
+    assert "<pre>" in api.sent[-1][1] and "+1 file" in api.sent[-1][1]
 
 
 async def test_bad_input_is_answered_not_raised(tmp_path: Path) -> None:

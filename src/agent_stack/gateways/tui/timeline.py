@@ -53,7 +53,7 @@ class TimelineMixin(App[None]):
         except Exception as exc:
             self.notify(f"Cannot draw the branches: {exc}", severity="error")
             return
-        self.push_screen(BranchesScreen(text))
+        self.push_screen(BranchesScreen(text, graph=True))
 
     async def _other_branch(self, wanted: str) -> str | None:
         """The branch ``wanted`` names (default: this conversation's parent); None after a notice."""
@@ -204,7 +204,7 @@ class TimelineMixin(App[None]):
             self.notify(f"Rewind failed: {exc}", severity="error")
             return
         if outcome.session_id != current:
-            self._titles[outcome.session_id] = "rewound"
+            self._titles[outcome.session_id] = self.tab.title or self._titles.get(current, "")
             await self._open_session(outcome.session_id, here=True)
         moved = len(outcome.files.moved)
         text = (

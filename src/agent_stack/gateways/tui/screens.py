@@ -6,6 +6,7 @@ delete, a callback the app supplies); none touches storage or the runtime itself
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -365,6 +366,26 @@ class MemoriesScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
+_GRAPH_LINE = re.compile(r"^([│├╯┴┼─●◉○ ]*)(\d\d \w{3} \d\d:\d\d)?(.*)$")
+
+
+def graph_markup(text: str) -> str:
+    """The branch graph with its lanes, dates and the "you are here" tip coloured."""
+    lines = []
+    for line in text.splitlines():
+        m = _GRAPH_LINE.match(line)
+        if m is None or not m.group(1).strip():
+            lines.append(escape(line))
+            continue
+        lanes, when, rest = m.groups()
+        rest = escape(rest).replace("<- you are here", "[bold $primary]<- you are here[/]")
+        lanes = escape(lanes).replace("◉", "[bold $primary]◉[/]")
+        lines.append(
+            f"[$accent]{lanes}[/]" + (f"[$foreground-muted]{when}[/]" if when else "") + rest
+        )
+    return "\n".join(lines)
+
+
 class BranchesScreen(ModalScreen[None]):
     """The branch tree (or a diff of two branches) of the open conversation as text; Esc closes."""
 
@@ -373,17 +394,19 @@ class BranchesScreen(ModalScreen[None]):
     def __init__(
         self,
         text: str,
-        title: str = "[bold $primary]Branches[/]  [$foreground-muted]* is this one[/]",
+        title: str = "[bold $primary]Branches[/]  [$foreground-muted]newest first, ◉ led here[/]",
+        *,
+        graph: bool = False,
     ) -> None:
         super().__init__()
-        self._text = text
+        self._text = graph_markup(text) if graph else escape(text)
         self._title = title
 
     def compose(self):  # type: ignore[no-untyped-def]
         with Vertical(id="picker-card", classes="wide"):
             yield Static(self._title, id="picker-title")
             with VerticalScroll(id="changes-scroll"):
-                yield Static(escape(self._text))
+                yield Static(self._text)
             yield Static("[$foreground-muted]esc close[/]", id="picker-foot")
 
     def action_close(self) -> None:

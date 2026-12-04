@@ -59,6 +59,7 @@ async def test_double_escape_opens_the_picker_and_rewinds_code_and_conversation(
 
         assert (w.workspace / "a.txt").read_text() == "v1\n"  # code put back
         assert app.tab.session_id not in (None, "s1")  # now in the fork
+        assert app.tab.title != "rewound"  # the tab keeps the conversation's name
         prompt = app.query_one("#prompt", PromptArea)
         assert prompt.text == "change a"  # the rewound message, ready to edit
 
@@ -163,3 +164,19 @@ async def test_the_chats_picker_shows_dates_and_the_exit_hint_names_the_command(
         prompt = str(listing.get_option_at_index(0).prompt)
         assert "make a" in prompt and ("today" in prompt or ":" in prompt)  # title and when
         assert "::" not in prompt
+
+
+async def test_the_palette_lists_every_command_before_anything_is_typed(tmp_path: Path) -> None:
+    from textual.command import CommandPalette
+
+    w = await _two_turns(tmp_path)
+    app = TuiApp(w.app, session_id="s1")
+    async with app.run_test(size=(120, 36)) as pilot:
+        await _settle(pilot)
+        app.action_command_palette()
+        await _settle(pilot)
+        assert isinstance(app.screen, CommandPalette)
+        await pilot.pause(0.5)
+        names = [str(o.prompt) for o in app.screen.query_one("CommandList")._options]
+        assert "Show conversation branches" in " ".join(names)
+        assert not any("Screenshot" in n for n in names)  # Textual's own commands are gone

@@ -7,7 +7,7 @@ import html
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from agent_stack.app.timeline import render_ascii, render_mermaid
+from agent_stack.app.timeline import render_mermaid
 from agent_stack.core.errors import PersistenceError
 
 if TYPE_CHECKING:
@@ -33,7 +33,6 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     tree = sub.add_parser("tree", help="draw the branches a conversation belongs to")
     tree.add_argument("session")
     tree.add_argument("--mermaid", action="store_true", help="print Mermaid instead of text")
-    tree.add_argument("--no-files", action="store_true", help="leave the changed files out")
     tree.add_argument("--html", metavar="FILE", help="write a page that draws the graph")
     fork = sub.add_parser("fork", help="fork at a point; the original and the files stay as is")
     fork.add_argument("session")
@@ -90,13 +89,10 @@ async def _run(app: Application, args: argparse.Namespace) -> int:
         return 0
     if command == "tree":
         root = await timeline.tree(args.session)
-        if args.mermaid:
-            print(render_mermaid(root, current=args.session))
-        else:
-            print(render_ascii(root, current=args.session, files=not args.no_files))
+        text = await timeline.tree_text(args.session)
+        print(render_mermaid(root, current=args.session) if args.mermaid else text)
         if args.html:
             graph = render_mermaid(root, current=args.session)
-            text = render_ascii(root, current=args.session)
             Path(args.html).write_text(
                 _PAGE.format(graph=html.escape(graph), text=html.escape(text)), encoding="utf-8"
             )

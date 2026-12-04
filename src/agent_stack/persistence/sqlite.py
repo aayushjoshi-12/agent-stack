@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import threading
 from collections.abc import Sequence
@@ -48,6 +49,20 @@ SESSION_TABLES = (
     "chat_fts",  # the search index's copy of its text (P32)
     "chat_fts_state",
 )
+
+
+#: A branch id is its root's id plus one ``-b<6 hex>``: a branch of a branch replaces the suffix
+#: instead of adding another, so rewinding again and again keeps the id the same length.
+_BRANCH_SUFFIX = re.compile(r"(-b[0-9a-f]{6})+$")
+
+
+def _branch_id(session_id: str) -> str:
+    return f"{_BRANCH_SUFFIX.sub('', session_id)}-b{uuid4().hex[:6]}"
+
+
+def _branch_title(title: str | None) -> str:
+    base = (title or "Untitled").removesuffix(" (branch)")
+    return f"{base} (branch)"
 
 
 def _now_iso() -> str:
@@ -412,10 +427,10 @@ class SqliteSessionStore:
             )
         records = [r for r in await self._conversation.read(session_id) if r.ts <= event.timestamp]
         branch = Session(
-            id=f"{session_id}-b{uuid4().hex[:6]}",
+            id=_branch_id(session_id),
             owner_id=parent.owner_id,
             agent_name=agent_name or parent.agent_name,
-            title=f"{parent.title or 'Untitled'} (branch)",
+            title=_branch_title(parent.title),
             metadata=dict(parent.metadata),
             branch_of=session_id,
             branch_point_event_id=branch_point_event_id,
@@ -444,10 +459,10 @@ class SqliteSessionStore:
         point = at.ts if at is not None else max(r.ts for r in records) + timedelta(microseconds=1)
         metadata["branch_point_ts"] = point.isoformat()
         branch = Session(
-            id=f"{session_id}-b{uuid4().hex[:6]}",
+            id=_branch_id(session_id),
             owner_id=parent.owner_id,
             agent_name=parent.agent_name,
-            title=f"{parent.title or 'Untitled'} (branch)",
+            title=_branch_title(parent.title),
             metadata=metadata,
             branch_of=session_id,
             branch_point_event_id=f"seq:{seq}",

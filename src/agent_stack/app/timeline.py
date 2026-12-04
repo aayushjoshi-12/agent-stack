@@ -54,6 +54,7 @@ __all__ = [
     "DiffFile",
     "DiffTurn",
     "FileMove",
+    "GraphCommit",
     "LineTurn",
     "RewindOutcome",
     "SwitchResult",
@@ -63,8 +64,8 @@ __all__ = [
     "make_ref",
     "merge_note_text",
     "parse_ref",
-    "render_ascii",
     "render_diff",
+    "render_graph",
     "render_mermaid",
 ]
 
@@ -135,6 +136,15 @@ class TreeNode:
     files: list[tuple[str, int, int]] = field(default_factory=list)  # path, added, removed
     point_time: str | None = None  # when its fork point was, for the parent edge
     children: list[TreeNode] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class GraphCommit:
+    """One turn in the branch graph: its key, the turn before it (across forks) and the turn."""
+
+    key: tuple[str, int]  # (owning session id, turn index)
+    parent: tuple[str, int] | None
+    turn: Turn
 
 
 @dataclass(frozen=True)
@@ -579,9 +589,28 @@ class Timeline:
 
         return await build(root)
 
-    async def tree_text(self, session_id: str, *, files: bool = True) -> str:
-        """The branch tree as text, the conversation ``session_id`` marked with ``*``."""
-        return render_ascii(await self.tree(session_id), current=session_id, files=files)
+    async def tree_text(self, session_id: str) -> str:
+        """Every branch's turns as a git-log style graph, newest first; ``◉`` marks this one's path."""
+        commits: list[GraphCommit] = []
+        tips: dict[tuple[str, int] | None, list[tuple[Session, bool]]] = {}
+        family = await self.family(session_id)
+        for session in family:
+            parent: tuple[str, int] | None = None
+            when = await self._fork_time(session) if session.branch_of else None
+            if session.branch_of and when is not None:
+                before = [
+                    lt for lt in await self.lineage(session.branch_of) if lt.turn.timestamp < when
+                ]
+                if before:
+                    parent = (before[-1].session_id, before[-1].turn.index)
+            for turn in await self.turns(session.id):
+                key = (session.id, turn.index)
+                commits.append(GraphCommit(key, parent, turn))
+                parent = key
+            # the tip carries the branch's name; an empty branch hangs it on its fork point
+            tips.setdefault(parent, []).append((session, session.id == session_id))
+        root = next((x for x in family if not x.branch_of), family[0])
+        return f"{root.title or 'Untitled'}\n\n{render_graph(commits, tips)}"
 
     async def tree_mermaid(self, session_id: str) -> str:
         """The branch tree as a Mermaid flowchart."""
@@ -798,34 +827,82 @@ class Timeline:
 
 
 # ── drawing ──────────────────────────────────────────────────────────────────
-def _label(node: TreeNode) -> str:
-    title = (node.session.title or "untitled").replace('"', "'")[:40]
-    return f"{node.session.id}  {title}"
+def _tip_label(session: Session, current: bool) -> str:
+    return f"[{session.id[-7:]}]" + ("  <- you are here" if current else "")
 
 
-def render_ascii(root: TreeNode, *, current: str | None = None, files: bool = True) -> str:
-    """The branch tree as text; ``*`` marks the conversation you are in."""
-    out: list[str] = []
+def render_graph(
+    commits: list[GraphCommit],
+    tips: dict[tuple[str, int] | None, list[tuple[Session, bool]]],
+) -> str:
+    """Turns as a git-log style graph, newest first: one lane per branch, ``├─╯`` where it forked.
 
-    def line(node: TreeNode) -> str:
-        mark = "*" if node.session.id == current else "o"
-        stats = f"{node.turns} turn{'s' if node.turns != 1 else ''}, {len(node.files)} file(s)"
-        return f"{mark} {_label(node)}  ({stats})"
+    ``◉`` marks the turns that led to the conversation you are in, ``●`` the others.
+    """
+    order = sorted(commits, key=lambda c: c.turn.timestamp, reverse=True)
+    # ◉ marks the turns that led to the conversation you are in
+    parent_of = {c.key: c.parent for c in commits}
+    here = next((k for k, group in tips.items() for _, mine in group if mine), None)
+    path: set[tuple[str, int]] = set()
+    while here is not None and here not in path:
+        path.add(here)
+        here = parent_of.get(here)
+    lanes: list[tuple[str, int] | None] = []
+    out: list[tuple[str, str]] = []  # (graph, text), the graph padded to one width at the end
 
-    def walk(node: TreeNode, prefix: str, last: bool, top: bool) -> None:
-        branch = "" if top else ("└─ " if last else "├─ ")
-        out.append(prefix + branch + line(node))
-        pad = prefix + ("" if top else ("   " if last else "│  "))
-        if node.point_time:
-            out.append(pad + f"  forked at {node.point_time}")
-        if files:
-            for path, added, removed in node.files:
-                out.append(pad + f"  · {path} +{added} -{removed}")
-        for i, child in enumerate(node.children):
-            walk(child, pad, i == len(node.children) - 1, False)
+    def cells(col: int, glyph: str) -> str:
+        return " ".join(
+            glyph if i == col else ("│" if lane is not None else " ")
+            for i, lane in enumerate(lanes)
+        )
 
-    walk(root, "", True, True)
-    return "\n".join(out)
+    for c in order:
+        hits = [i for i, lane in enumerate(lanes) if lane == c.key]
+        if hits:
+            col = hits[0]
+        else:  # a branch tip: the first free lane
+            col = lanes.index(None) if None in lanes else len(lanes)
+            if col == len(lanes):
+                lanes.append(None)
+            lanes[col] = c.key
+        if len(hits) > 1:  # branches that forked here join their lane back
+            end = hits[-1]
+            line = []
+            for i, lane in enumerate(lanes):
+                if i == col:
+                    glyph = "├"
+                elif i in hits:
+                    glyph = "╯" if i == end else "┴"
+                elif col < i < end:
+                    glyph = "┼" if lane is not None else "─"
+                else:
+                    glyph = "│" if lane is not None else " "
+                line.append(glyph + ("─" if col <= i < end else " "))
+            out.append(("".join(line).rstrip(), ""))
+            for i in hits[1:]:
+                lanes[i] = None
+        mine = c.key in path
+        turn = c.turn
+        files = (
+            f"  +{turn.files_changed} file{'s' if turn.files_changed != 1 else ''}"
+            if turn.files_changed
+            else ""
+        )
+        labels = "".join(f"  {_tip_label(s, m)}" for s, m in tips.get(c.key, []))
+        out.append(
+            (
+                cells(col, "◉" if mine else "●"),
+                f"{turn.timestamp:%d %b %H:%M}  {_first_line(turn.user_text, 60)}{files}{labels}",
+            )
+        )
+        lanes[col] = c.parent
+        while lanes and lanes[-1] is None:
+            lanes.pop()
+    for s, mine in tips.get(None, []):  # a branch forked before the first turn
+        out.append(("○", f"(no turns yet)  {_tip_label(s, mine)}"))
+    width = max((len(g) for g, _ in out), default=0)
+    lines = [f"{g.ljust(width)}  {t}".rstrip() for g, t in out]
+    return "\n".join(lines) if lines else "(no turns yet)"
 
 
 def render_mermaid(root: TreeNode, *, current: str | None = None) -> str:

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool, tool
 
-from agent_stack.app.timeline import render_ascii
 from agent_stack.core.errors import PersistenceError
 from agent_stack.core.run_context import current_run_context
 
@@ -72,10 +71,9 @@ def timeline_tools(get_application: Callable[[], Application | None]) -> tuple[B
             return got
         app, session_id = got
         try:
-            root = await app.timeline.tree(session_id)
+            return await app.timeline.tree_text(session_id)
         except PersistenceError as exc:
             return f"Error: {exc}"
-        return render_ascii(root, current=session_id)
 
     def principal() -> str | None:
         context = current_run_context()

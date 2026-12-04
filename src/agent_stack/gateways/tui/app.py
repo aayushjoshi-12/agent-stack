@@ -28,9 +28,9 @@ import time
 from typing import Any, ClassVar, cast
 
 from textual import events
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.command import Hit, Hits, Provider
+from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.containers import Horizontal, Vertical
 from textual.widgets import ContentSwitcher, Footer, OptionList, Static
 
@@ -51,12 +51,11 @@ _DOUBLE_ESC_SECONDS = 0.8
 
 
 class TuiCommands(Provider):
-    """App commands surfaced in the Ctrl+P command palette."""
+    """App commands in the Ctrl+P command palette: all listed when it opens, filtered as you type."""
 
-    async def search(self, query: str) -> Hits:
-        matcher = self.matcher(query)
+    def _commands(self) -> list[tuple[str, Any]]:
         app = cast("TuiApp", self.app)
-        commands: list[tuple[str, Any]] = [
+        return [
             ("Cancel current run", app.action_cancel_run),
             ("New tab", app.action_new_session),
             ("Close this tab", app.action_close_tab),
@@ -75,7 +74,14 @@ class TuiCommands(Provider):
             ("Focus prompt", lambda: app.query_one("#prompt", PromptArea).focus()),
             ("Quit agent-stack", app.exit),
         ]
-        for name, callback in commands:
+
+    async def discover(self) -> Hits:
+        for name, callback in self._commands():
+            yield DiscoveryHit(name, callback, text=name)
+
+    async def search(self, query: str) -> Hits:
+        matcher = self.matcher(query)
+        for name, callback in self._commands():
             score = matcher.match(name)
             if score > 0:
                 yield Hit(score, matcher.highlight(name), callback, text=name)
@@ -110,7 +116,8 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         Binding("ctrl+t", "toggle_theme", "theme", show=False),
         Binding("f1", "help", "help"),
     ]
-    COMMANDS: ClassVar[set[Any]] = {*App.COMMANDS, TuiCommands}
+    #: Only ours: Textual's own (Keys, Maximize, Screenshot, Theme) duplicate them or do not apply.
+    COMMANDS: ClassVar[set[Any]] = {TuiCommands}
 
     def __init__(
         self,

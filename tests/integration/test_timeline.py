@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_stack.app.timeline import parse_ref, render_ascii, render_mermaid
+from agent_stack.app.timeline import parse_ref, render_mermaid
 from agent_stack.core.errors import PersistenceError
 from agent_stack.core.run import RunRequest
 from agent_stack.core.session import Session
@@ -164,8 +164,9 @@ async def test_the_tree_shows_every_branch_with_its_files(tmp_path: Path) -> Non
     assert {c.session.id for c in tree.children} == {one, two}
     by_id = {c.session.id: c for c in tree.children}
     assert [f[0] for f in by_id[one].files] == ["a.txt"] and by_id[two].files == []
-    text = render_ascii(tree, current=one)
-    assert f"* {one}" in text and "o s1" in text and "a.txt" in text
+    text = await w.app.timeline.tree_text(one)
+    assert f"[{one[-7:]}]  <- you are here" in text and f"[{two[-7:]}]" in text
+    assert "+1 file" in text  # turn 1 changed a.txt
     mermaid = render_mermaid(tree, current=one)
     assert mermaid.startswith("flowchart TD") and "-->" in mermaid
 
@@ -217,7 +218,7 @@ async def test_the_command_line_drives_the_same_operations(
     assert code == 0 and "deleted b.txt" in out and "wrote a.txt" in out
     branch = out.split()[2]
     code, out = await cli("tree", branch, "--html", str(tmp_path / "t.html"))
-    assert code == 0 and "o s1" in out and (tmp_path / "t.html").read_text().count("mermaid") >= 2
+    assert code == 0 and "[s1]" in out and (tmp_path / "t.html").read_text().count("mermaid") >= 2
     code, out = await cli("switch", branch, "s1")
     assert code == 0 and (w.workspace / "b.txt").exists()
     code, out = await cli("rewind", "s1", "99")
@@ -244,7 +245,7 @@ async def test_agent_tools_name_read_and_draw(tmp_path: Path) -> None:
         ref = await tools["reference_here"].ainvoke({})
         assert ref.startswith("asref://")
         assert "a.txt" in await tools["read_reference"].ainvoke({"reference": ref})
-        assert "* s1" in await tools["show_branches"].ainvoke({})  # the current one is starred
+        assert "[s1]  <- you are here" in await tools["show_branches"].ainvoke({})
     assert (await tools["read_reference"].ainvoke({"reference": "nope"})).startswith("Error")
 
 
@@ -372,3 +373,13 @@ async def test_ask_chat_uses_a_separate_model_call(tmp_path: Path) -> None:
     assert answer == "It created a.txt and then b.txt."
     assert "make a" in seen[0] and "what files did it make?" in seen[0]
     assert len(await w.app.session_store.get_messages("s1")) == 10  # the old chat is unchanged
+
+
+async def test_a_branch_of_a_branch_keeps_a_short_id_and_title(tmp_path: Path) -> None:
+    w = await _two_turns(tmp_path)
+    one = await w.app.timeline.fork("s1", "1")
+    two = (await w.app.session_store.branch_before_seq(one, 2)).id  # type: ignore[attr-defined]
+    assert one.startswith("s1-b") and two.startswith("s1-b") and len(two) == len(one)
+    session = await w.app.get_session(two)
+    assert session is not None and session.branch_of == one
+    assert session.title is not None and session.title.count("(branch)") == 1
