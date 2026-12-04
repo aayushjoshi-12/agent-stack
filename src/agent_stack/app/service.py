@@ -87,7 +87,8 @@ def service_file(
             False,
             (
                 "systemctl --user daemon-reload",
-                "systemctl --user enable --now agent-stack",
+                "systemctl --user enable agent-stack",
+                "systemctl --user restart agent-stack   # restart: a running one keeps old code",
                 "loginctl enable-linger $USER   # keep it running when you are logged out",
             ),
             ("systemctl --user disable --now agent-stack",),
@@ -116,6 +117,7 @@ def service_file(
             plistlib.dumps(plist).decode(),
             False,
             (
+                f"launchctl bootout gui/$(id -u) {path} 2>/dev/null   # unload an older one",
                 f"launchctl bootstrap gui/$(id -u) {path}",
                 "caffeinate -s &   # optional: a sleeping Mac answers nobody",
             ),
@@ -138,6 +140,7 @@ def service_file(
             (
                 "pkg install termux-services   # once; then restart Termux",
                 "sv-enable agent-stack",
+                "sv restart agent-stack   # a running one keeps old code",
                 "termux-wake-lock   # keep Android from sleeping the process",
             ),
             ("sv-disable agent-stack",),
@@ -151,7 +154,10 @@ def service_file(
         script_path,
         f'@echo off\r\ncd /d "{workspace}"\r\nset "AGENT_STACK_WORKSPACE={workspace}"\r\n{quoted} >> "{home / "logs" / "serve.log"}" 2>&1\r\n',
         False,
-        (f'schtasks /Create /TN agent-stack /TR "{script_path}" /SC ONLOGON /RL LIMITED /F',),
+        (
+            f'schtasks /Create /TN agent-stack /TR "{script_path}" /SC ONLOGON /RL LIMITED /F',
+            "schtasks /End /TN agent-stack & schtasks /Run /TN agent-stack",
+        ),
         ("schtasks /Delete /TN agent-stack /F",),
         f"type {home / 'logs' / 'serve.log'}",
     )

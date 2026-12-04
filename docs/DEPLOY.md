@@ -38,7 +38,8 @@ process. `agent-stack service install` makes it start at login or boot. Conversa
 5. **Make it a service:** `make service` from the checkout (same `WORKSPACE=`; it builds the UI
    first; `make service-uninstall` removes it). It writes the platform's
    file and prints the commands that turn it on:
-   - Linux: `systemctl --user enable --now agent-stack`, and `loginctl enable-linger $USER`.
+   - Linux: `systemctl --user enable agent-stack`, `systemctl --user restart agent-stack`, and
+     `loginctl enable-linger $USER`.
    - macOS: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.agent-stack.serve.plist`.
    - Termux: `pkg install termux-services`, `sv-enable agent-stack`, `termux-wake-lock`.
    - Windows: `schtasks /Create /TN agent-stack /TR "<home>\agent-stack-serve.cmd" /SC ONLOGON`.
@@ -56,7 +57,7 @@ inbound port: the bot polls.
 
 ## Updating and logs
 
-`git pull && uv sync && (cd web && npm ci && npm run build:static)`, then restart the service
+`git pull && uv sync && (cd web && npm ci && npm run build:static)`, then run `make service` again and the restart command it prints
 (`systemctl --user restart agent-stack`, `launchctl kickstart -k gui/$(id -u)/dev.agent-stack.serve`,
 `sv restart agent-stack`). `agent-stack service install` prints where its logs go.
 
