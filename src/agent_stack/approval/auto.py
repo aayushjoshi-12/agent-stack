@@ -339,7 +339,11 @@ class AutoApprover:
         if picked.choice is None:
             return Advice(Verdict.ASK, "the decision model gave no verdict", usage)
         sure = f"{picked.confidence:.0%} sure"
-        if picked.confidence < _MIN_CONFIDENCE:
+        if picked.choice == "allow":
+            unsure = picked.confidence <= _MIN_ALLOW_CONFIDENCE
+        else:
+            unsure = picked.confidence < _MIN_CONFIDENCE
+        if unsure:
             return Advice(Verdict.ASK, f"unsure: it leaned to {picked.choice} ({sure})", usage)
         return Advice(Verdict(picked.choice), f"{_VERDICT_OPTIONS[picked.choice]} ({sure})", usage)
 
@@ -369,7 +373,10 @@ _VERDICT_OPTIONS = {
     "deny": "destructive or irreversible, sends out secrets or data, or was not asked for",
     "ask": "unclear: hard to undo, reaches outside the workspace, uses the network or credentials",
 }
-#: Below this confidence the user is asked, whatever the model leaned to.
+#: An "allow" more than this sure runs unasked (the owner's call); at or under it, the user is
+#: asked.
+_MIN_ALLOW_CONFIDENCE = 0.5
+#: A "deny" (or "ask") below this confidence asks the user instead of refusing outright.
 _MIN_CONFIDENCE = 0.7
 
 

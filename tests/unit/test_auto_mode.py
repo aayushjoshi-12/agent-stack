@@ -437,10 +437,16 @@ class FakeDecisions(DecisionModel):
     [
         (Choice("allow", 0.97, 0.00003), Verdict.ALLOW, "[jev] safe to run unasked"),
         (Choice("deny", 0.92, 0.00003), Verdict.DENY, "[jev] destructive or irreversible"),
+        (Choice("allow", 0.55, 0.00003), Verdict.ALLOW, "[jev] safe to run unasked"),
         (
-            Choice("allow", 0.55, 0.00003),
+            Choice("allow", 0.5, 0.00003),
             Verdict.ASK,
-            "[jev] unsure: it leaned to allow (55% sure)",
+            "[jev] unsure: it leaned to allow (50% sure)",
+        ),
+        (
+            Choice("deny", 0.6, 0.00003),
+            Verdict.ASK,
+            "[jev] unsure: it leaned to deny (60% sure)",
         ),
         (Choice(None, 0.0, 0.00003), Verdict.ASK, "[jev] the decision model gave no verdict"),
         (RuntimeError("502"), Verdict.ASK, "[jev] the decision model did not answer"),
