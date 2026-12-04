@@ -415,7 +415,7 @@ async def test_a_prompt_is_a_slash_command_whose_messages_are_the_users_turn(
         session = await app.new_session("u")
         handle = await app.send_message(MessageEnvelope(principal="u", session=session, text=typed))
         assert (await handle.result()).content == "reviewed"
-        sent = model.calls[-1][-1].content
+        sent = model.calls[-1][-2].content  # [-1] is the runtime's time and todo note (P61)
         assert sent.startswith(typed) and "Review src/app.py for error handling." in sent
         first = (await app.session_history(session))[0]
         assert (first.kind, first.text) == ("user", typed)

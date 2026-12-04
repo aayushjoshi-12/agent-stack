@@ -164,6 +164,7 @@ async def test_open_todos_ride_at_the_end_of_every_call_not_in_the_system_prompt
         tail = await composer.tail()
         assert "run the tests" not in "".join(parts)  # a change must not touch the cached prefix
         assert tail and "[x] 1. write the parser" in tail and "[ ] 2. run the tests" in tail
+        assert "Now: " in tail and "UTC" in tail  # the time, which the system prompt cannot hold
         await store.complete("s1", 2)
         assert "[x] 2. run the tests" in (await composer.tail() or "")  # current mid-run
     assert await composer.tail() is None  # no run, no list

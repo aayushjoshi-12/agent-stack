@@ -11,7 +11,7 @@ workspace root, not the process CWD, so what a run sees is a function of its wor
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from agent_stack.context.instructions import InstructionFile, InstructionsLoader
@@ -29,10 +29,8 @@ __all__ = ["SystemPromptComposer"]
 _INSTRUCTIONS_HEADER = "# Project instructions (AGENTS.md)"
 _SKILLS_HEADER = "# Available skills"
 _SKILLS_FOOTER = "Use the load_skill tool to read a skill's instructions before using it."
-_TODOS_HEADER = (
-    "[Your todo list, kept current by the runtime; not a message from the user. "
-    "Tick items off with todo_complete.]"
-)
+_TAIL_HEADER = "[Kept current by the runtime; not a message from the user.]"
+_TODOS_HEADER = "Your todo list (tick items off with todo_complete):"
 #: How each gateway shows a reply (P61): the model formats for where it will be read.
 SURFACES = {
     "tui": "a terminal UI. Markdown renders (headings, lists, code blocks, tables); keep lines "
@@ -95,16 +93,20 @@ class SystemPromptComposer:
         return tuple(parts)
 
     async def tail(self) -> str | None:
-        """The session's todo list, after the last message on every call (P61): current
-        mid-run, and a change to it no longer invalidates the cached conversation."""
+        """The current time and the session's todo list, after the last message on every call
+        (P61): current mid-run, and changes to them leave the cached conversation alone."""
         context = current_run_context()
-        if self._todos is None or context is None:
+        if context is None:
             return None
-        items = await self._todos.list_items(context.session_id)
-        if not items:
-            return None
-        lines = [f"[{'x' if i.status is TodoStatus.DONE else ' '}] {i.id}. {i.text}" for i in items]
-        return f"{_TODOS_HEADER}\n\n" + "\n".join(lines)
+        now = datetime.now().astimezone()
+        lines = [_TAIL_HEADER, f"Now: {now:%Y-%m-%d %H:%M} {now:%Z} (UTC{now:%z}), {now:%A}"]
+        items = await self._todos.list_items(context.session_id) if self._todos else []
+        if items:
+            lines += ["", _TODOS_HEADER]
+            lines += [
+                f"[{'x' if i.status is TodoStatus.DONE else ' '}] {i.id}. {i.text}" for i in items
+            ]
+        return "\n".join(lines)
 
 
 def _instructions_block(files: Sequence[InstructionFile], rules: Sequence[Rule]) -> str:
