@@ -111,9 +111,10 @@ class InstructionsLoader:
         return directories
 
     def _pick(self, directory: Path) -> list[Path]:
-        """Local overlays first, then ``AGENTS.md`` (else ``CLAUDE.md``); empty when absent."""
+        """Local overlays first, then ``AGENTS.md`` (else ``CLAUDE.md``, else ``.claude/CLAUDE.md``,
+        where Claude Code also looks); empty when absent."""
         picked = [p for name in _LOCAL_NAMES if (p := directory / name).is_file()]
-        for name in ("AGENTS.md", "CLAUDE.md"):
+        for name in ("AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"):
             if (directory / name).exists():
                 picked.append(directory / name)
                 break

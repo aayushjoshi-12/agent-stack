@@ -74,6 +74,19 @@ async def test_supports_claude_md_fallback(tmp_path: Path) -> None:
     assert preferred[0].content == "agents preferred content"
 
 
+async def test_dot_claude_claude_md_is_the_last_fallback(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    (project / ".claude").mkdir(parents=True)
+    _write(project / ".claude" / "CLAUDE.md", "from .claude")
+    loader = InstructionsLoader()
+
+    [found] = await loader.load(project, stop_at=project)
+    assert found.content == "from .claude"
+
+    _write(project / "CLAUDE.md", "top-level wins")
+    assert [f.content for f in await loader.load(project, stop_at=project)] == ["top-level wins"]
+
+
 async def test_instruction_size_cap_enforced(tmp_path: Path) -> None:
     project = tmp_path / "project"
     nested = project / "src"
