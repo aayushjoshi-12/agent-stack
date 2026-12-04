@@ -105,8 +105,11 @@ class RunsMixin(App[None]):
         elif event.type is EventType.SUBAGENT_COMPLETED:
             self._on_subagent_completed(tab, event)
         elif event.type is EventType.CONTEXT_COMPACTED and event.parent_run_id is None:
-            tab.mount(
-                Hint(f"context compacted: {event.data.get('messages', 0)} messages summarised")
+            count = event.data.get("messages", 0)
+            tab.mount(Hint(f"context compacted: {count} messages summarised"))
+            self.notify(  # a hint scrolls by; say it where it is seen
+                f"Context compacted: {count} earlier messages were summarised. "
+                "The model now works from that summary."
             )
         elif event.type is EventType.MODEL_RETRY and event.parent_run_id is None:
             if event.data.get("discard_partial") and tab.streaming is not None:

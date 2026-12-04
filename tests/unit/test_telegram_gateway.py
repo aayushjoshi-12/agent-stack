@@ -1546,3 +1546,13 @@ async def test_memories_lists_kept_facts_with_forget_buttons() -> None:
     assert api.edits[-1][2] == "Remembered:\n1. #odd: x\n2. editor: Helix"
     await gateway.handle_update(_callback("mf:shell"))
     assert api.answers[-1] == ("cb-mf:shell", "Already forgotten.")
+
+
+async def test_a_compaction_stays_in_the_finished_header() -> None:
+    events = _reply_events("ok")
+    events.insert(1, event(EventType.CONTEXT_COMPACTED, messages=40))
+    gateway, api = _gateway(FakeApplication(events=events))
+
+    await _say(gateway, "keep going")
+
+    assert api.edits[-1][2].split("\n")[0] == "✓ done · ↺ 40 earlier messages summarised"

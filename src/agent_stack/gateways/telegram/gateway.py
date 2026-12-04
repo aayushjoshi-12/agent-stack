@@ -189,6 +189,7 @@ class _Chat:
     task: asyncio.Task[None] | None = None
     status_id: int | None = None
     status_lines: list[str] = field(default_factory=list)
+    compacted: int = 0  # messages summarised during this run (kept in the final header)
     tool_count: int = 0
     run_usage: SessionUsage = field(default_factory=SessionUsage)  # this run's spend (live)
     usage_before: SessionUsage | None = None  # the conversation's total when the run began
@@ -1221,6 +1222,7 @@ class TelegramGateway:
             self._save_state()
             with_typing = asyncio.create_task(self._api.send_chat_action(chat.chat_id))
             chat.status_lines, chat.tool_count, chat.full_ids = [], 0, {}
+            chat.compacted = 0
             chat.run_usage = SessionUsage()
             chat.usage_before = await self._usage(chat)
             chat.status_id = await self._api.send_message(chat.chat_id, "⏳ working…")
@@ -1268,6 +1270,7 @@ class TelegramGateway:
         elif kind is EventType.APPROVAL_AUTO:
             await self._auto_decision(chat, event)
         elif kind is EventType.CONTEXT_COMPACTED:
+            chat.compacted += int(event.data.get("messages", 0) or 0)
             chat.status_lines.append(
                 f"↺ context compacted ({event.data.get('messages', 0)} messages)"
             )
@@ -1380,6 +1383,8 @@ class TelegramGateway:
     async def _finish_status(self, chat: _Chat, header: str) -> None:
         if chat.status_id is None:
             return
+        if chat.compacted:  # a status line can scroll away; the header stays
+            header = f"{header} · ↺ {chat.compacted} earlier messages summarised"
         spent = await self._run_spend(chat)
         if spent.priced_calls:
             header = f"{header} · {format_cost(spent.cost_usd)}"

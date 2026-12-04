@@ -262,6 +262,8 @@ async def test_compaction_and_model_retries_are_quiet_hints_not_errors() -> None
         assert list(app.tab.query(Notice)) == []
         assert any("12 messages summarised" in h for h in hints)
         assert any("retrying in 2s" in h for h in hints)
+        toasts = [str(n.message) for n in app._notifications]
+        assert any("12 earlier messages were summarised" in t for t in toasts)  # seen, not missed
 
 
 # ── tool cards ───────────────────────────────────────────────────────────────
