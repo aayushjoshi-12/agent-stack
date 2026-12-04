@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import httpx
 
@@ -55,5 +57,16 @@ def retry_after(exc: BaseException) -> float | None:
             try:
                 return max(0.0, float(raw) / scale)
             except (TypeError, ValueError):
-                continue  # shortcut: an HTTP-date Retry-After is ignored (backoff is used)
+                pass
+            when = _http_date(raw) if name == "retry-after" else None
+            if when is not None:  # "Retry-After: Wed, 21 Oct 2026 07:28:00 GMT"
+                return max(0.0, (when - datetime.now(UTC)).total_seconds())
     return None
+
+
+def _http_date(raw: object) -> datetime | None:
+    try:
+        when = parsedate_to_datetime(str(raw))
+    except (TypeError, ValueError, IndexError):
+        return None
+    return when if when.tzinfo is not None else when.replace(tzinfo=UTC)

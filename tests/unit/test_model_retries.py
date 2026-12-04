@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any
 
 import httpx
@@ -115,7 +117,12 @@ def test_transient_is_rate_limits_server_errors_and_dropped_connections() -> Non
     assert not transient(ValueError("context too long"))
     assert retry_after(ProviderError(429, {"retry-after": "2"})) == 2.0
     assert retry_after(ProviderError(429, {"retry-after-ms": "250"})) == 0.25
-    assert retry_after(ProviderError(429, {"retry-after": "Wed, 21 Oct 2015 07:28:00 GMT"})) is None
+    past = "Wed, 21 Oct 2015 07:28:00 GMT"
+    assert retry_after(ProviderError(429, {"retry-after": past})) == 0.0  # already passed
+    soon = format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+    wait = retry_after(ProviderError(429, {"retry-after": soon}))
+    assert wait is not None and 28 <= wait <= 30
+    assert retry_after(ProviderError(429, {"retry-after": "soon"})) is None
 
 
 async def test_a_transient_error_is_retried_until_the_model_answers() -> None:
