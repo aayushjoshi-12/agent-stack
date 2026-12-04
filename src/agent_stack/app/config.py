@@ -15,7 +15,7 @@ from agent_stack.core.errors import ConfigurationError
 
 #: The small model used when the main model is on OpenRouter and none is chosen: the cheapest
 #: tool-capable model that completed real agent tasks in testing (see docs/STATUS.md).
-DEFAULT_SMALL_MODEL = "openrouter:z-ai/glm-5.3-flash"
+DEFAULT_SMALL_MODEL = "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
 _NO_SPLIT = frozenset({"", "main", "same", "none", "off"})
 
 
