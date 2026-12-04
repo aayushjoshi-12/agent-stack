@@ -9,7 +9,7 @@ cold. `git log` has the later truth.
   green; web build green; web screenshot suite 9/9 on macOS and Linux. Optional extras: `--extra browser` (`web_screenshot`), `--extra otel`
   (tracing); without them those tests skip. Private repo, `main`. `.claude/skills/` is local only (gitignored, removed from history).
 - Run it: `agent-stack` (TUI), `agent-stack chat` (line REPL), `agent-stack telegram`
-  (bot), `agent-stack audit tail`. Default model `openrouter:z-ai/glm-5.3-flash`
+  (bot), `agent-stack audit tail`. Default model `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free`
   (`AGENT_STACK_MODEL`); see `.env.example` for every variable.
 
 | Area | Phases | Notes |

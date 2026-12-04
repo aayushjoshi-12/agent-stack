@@ -114,7 +114,7 @@ class AppConfig:
     `AGENT_STACK_DB` (``db_path``) overrides the index path.
     """
 
-    model: str = "openrouter:z-ai/glm-5.3-flash"
+    model: str = "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free"
     #: A cheaper model for side work that does not need the main model's judgement: the
     #: read-only ``explorer`` subagent and conversation titles (the same split Claude Code makes
     #: with its Haiku-class model). Code edits and answers always use ``model``. ``None`` means
