@@ -53,7 +53,7 @@ from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.factory import AgentFactory
 from agent_stack.core.images import Image, block_name, content_text, placeholder
 from agent_stack.core.run import LIVE_RUN_STATUSES, Run, RunHandle, RunManager, RunRequest
-from agent_stack.core.runtime import OUTCOME_UNKNOWN, usage_data
+from agent_stack.core.runtime import MOVED_HEADER, OUTCOME_UNKNOWN, usage_data
 from agent_stack.core.session import BranchingSessionStore, Session, SessionStore
 from agent_stack.gateways.base import (
     HistoryItem,
@@ -504,6 +504,7 @@ class Application:
             id=f"{principal}-{uuid4().hex[:8]}",
             owner_id=principal,
             agent_name=self.agent.name,
+            metadata={"workspace": str(self.config.workspace.resolve())},
         )
         await self.session_store.save(session)
         return session.id
@@ -869,6 +870,8 @@ def _history_items(
 ) -> list[HistoryItem]:
     """Map one stored message to display rows; a tool row carries its call's result."""
     results = results or {}
+    if isinstance(message, HumanMessage) and _text_of(message).startswith(MOVED_HEADER):
+        return []  # the runtime's note to the model when a chat continues in another folder
     if isinstance(message, HumanMessage) and _text_of(message).startswith(MERGE_HEADER):
         return [HistoryItem("merge", merge_note_text(_text_of(message)))]  # another branch's work
     if isinstance(message, HumanMessage):

@@ -109,8 +109,9 @@ class AppConfig:
     """Immutable application configuration.
 
     `workspace` defaults to the **current directory**, so running `agent-stack` inside a
-    project opens that project. The SQLite index lives at `<workspace>/agent.db` unless
-    `AGENT_STACK_DB` (``db_path``) overrides it.
+    project opens that project. Conversations (the SQLite index and the session, change and
+    artifact files) live in `home` (``~/.agent-stack``), shared by every workspace and gateway;
+    `AGENT_STACK_DB` (``db_path``) overrides the index path.
     """
 
     model: str = "openrouter:deepseek/deepseek-v4-pro"
@@ -186,7 +187,7 @@ class AppConfig:
     #: Extra skill folders (e.g. ``~/.claude/skills``), colon-separated in
     #: ``AGENT_STACK_SKILLS_PATH``. Nothing outside the workspace is read unless listed here.
     skill_roots: tuple[Path, ...] = ()
-    #: Explicit index path; ``None`` means ``<workspace>/agent.db`` (see :attr:`database`).
+    #: Explicit index path; ``None`` means ``<home>/agent.db`` (see :attr:`database`).
     db_path: Path | None = None
     #: TUI theme name. Defaults to the app's true-colour ``agent-stack-dark``; set
     #: ``agent-stack-light``, ``ansi-dark``/``ansi-light`` (terminal-native colours) or any
@@ -195,8 +196,9 @@ class AppConfig:
 
     @property
     def database(self) -> Path:
-        """Where the SQLite index lives: the override, else ``<workspace>/agent.db``."""
-        return self.db_path if self.db_path is not None else self.workspace / "agent.db"
+        """Where the SQLite index lives: the override, else ``<home>/agent.db``, which every
+        workspace and gateway shares, so a conversation started in one continues in another."""
+        return self.db_path if self.db_path is not None else self.home / "agent.db"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> AppConfig:

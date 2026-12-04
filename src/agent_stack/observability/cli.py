@@ -143,9 +143,7 @@ def _run_telegram() -> int:
         return 2
     application = build_application()
     if settings.state_path is None:  # remember each chat's open conversation across restarts
-        settings = replace(
-            settings, state_path=application.config.workspace / ".agent" / "telegram_state.json"
-        )
+        settings = replace(settings, state_path=application.config.home / "telegram_state.json")
     run_telegram(application, settings)
     return 0
 

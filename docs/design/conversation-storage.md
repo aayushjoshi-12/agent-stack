@@ -30,7 +30,7 @@ dependency. The composition root decides which implementation it gets.
 ## 3. Layout
 
 ```text
-<workspace>/.agent/sessions/<session_id>/
+<home>/sessions/<session_id>/   # ~/.agent-stack, shared by every workspace (P59, ADR 023)
 ├── session.json      # session metadata (mirror of the SQLite row)
 ├── transcript.md     # human-readable, append-only
 ├── transcript.jsonl  # machine-readable, append-only (one record per line)

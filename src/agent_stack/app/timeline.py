@@ -38,7 +38,7 @@ from agent_stack.core.changes import ChangeEntry, make_diff
 from agent_stack.core.errors import PersistenceError, WorkspaceEscapeError
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.images import content_text
-from agent_stack.core.runtime import SPIRAL_NUDGE, usage_data
+from agent_stack.core.runtime import MOVED_HEADER, SPIRAL_NUDGE, usage_data
 from agent_stack.core.session import Session
 from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.monitor.service import NOTES_HEADER
@@ -343,6 +343,8 @@ class Timeline:
         event = target.turn.started_event_id
         prompt = target.turn.user_text
         if conversation:
+            if code:  # refuse before forking, so a refused rewind leaves nothing behind
+                await self._same_folder(current)
             branch = await self.fork(target.session_id, event)
             moved = (
                 await self.switch_files(current, branch, force=force) if code else SwitchResult()
@@ -350,6 +352,7 @@ class Timeline:
             return RewindOutcome(branch, moved, prompt)
         if not code or app.change_store is None:
             return RewindOutcome(current, SwitchResult(), prompt)
+        await self._same_folder(current)
         stamp = await self._point_time(target.session_id, event)
         wanted = _net(
             [
@@ -373,6 +376,18 @@ class Timeline:
                 session_id=current, run_id="rewind", path=path, before=actual, after=desired
             )
         return RewindOutcome(current, result, prompt)
+
+    async def _same_folder(self, session_id: str) -> None:
+        """Refuse to put a conversation's files in place outside the folder it was started in:
+        its recorded paths are relative to that folder (P59)."""
+        session = await self._app.get_session(session_id)
+        began = session.metadata.get("workspace") if session is not None else None
+        here = self._app.config.workspace.resolve()
+        if began and Path(str(began)) != here:
+            raise PersistenceError(
+                f"this conversation's files are in {began}, not {here}; restore them by "
+                "running agent-stack there (the conversation itself can still be rewound here)"
+            )
 
     async def _human_records(self, session_id: str) -> list[Any]:
         """The transcript's lines (all kinds) when the store keeps them, else ``[]``."""
@@ -449,7 +464,10 @@ class Timeline:
         source = await self.folder_state()
         if source is None or source == session_id:
             return False
-        result = await self.switch_files(source, session_id, dry_run=True)
+        try:
+            result = await self.switch_files(source, session_id, dry_run=True)
+        except PersistenceError:  # its files belong to another folder: nothing to offer here
+            return False
         return bool(result.moved or result.conflicts)
 
     async def restore_files(self, session_id: str, *, force: bool = False) -> SwitchResult:
@@ -471,6 +489,7 @@ class Timeline:
         app = self._app
         if app.change_store is None:
             raise PersistenceError("this application does not record file changes")
+        await self._same_folder(to_session)
         source = _net(await app.change_store.entries(from_session))
         target = _net(await app.change_store.entries(to_session))
         moves, conflicts = _plan(WorkspacePolicy(app.config.workspace), source, target, force)
@@ -1024,5 +1043,6 @@ def _users_words(text: str) -> bool:
     return (
         not text.startswith(NOTES_HEADER)
         and not text.startswith(MERGE_HEADER)
+        and not text.startswith(MOVED_HEADER)
         and text != SPIRAL_NUDGE
     )

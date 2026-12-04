@@ -53,8 +53,10 @@ agent-stack audit tail       # follow the JSONL audit log
 ```
 
 Without installing, use `uv run agent-stack` (or `uv run python -m agent_stack`).
-Point it elsewhere with `AGENT_STACK_WORKSPACE=/path` (`AGENT_STACK_DB` overrides the
-SQLite index path; `AGENT_STACK_MODEL` the model).
+Point it elsewhere with `AGENT_STACK_WORKSPACE=/path` (`AGENT_STACK_MODEL` sets the model).
+Conversations are kept in `~/.agent-stack` (`AGENT_STACK_HOME`), shared by every folder and
+gateway: a chat started in the TUI can be continued from the web or Telegram, and the agent is
+told where its earlier files are. `AGENT_STACK_DB` overrides the index path.
 
 TUI themes: `ctrl+t` (or "Choose theme…" in `ctrl+p`) picks agent-stack dark (default) or light,
 Catppuccin Mocha or Latte, Carbonfox, or your terminal's own colours (`ansi-dark`, `ansi-light`).

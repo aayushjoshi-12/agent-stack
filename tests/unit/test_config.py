@@ -22,9 +22,10 @@ def test_workspace_defaults_to_current_directory() -> None:
     assert AppConfig().workspace == Path.cwd()
 
 
-def test_database_defaults_into_the_workspace() -> None:
-    assert AppConfig().database == Path.cwd() / "agent.db"
-    assert AppConfig(workspace=Path("/tmp/ws")).database == Path("/tmp/ws/agent.db")
+def test_database_defaults_into_home_whatever_the_workspace() -> None:
+    home = Path("/tmp/home")
+    assert AppConfig(home=home).database == home / "agent.db"
+    assert AppConfig(workspace=Path("/tmp/ws"), home=home).database == home / "agent.db"
 
 
 def test_database_respects_an_explicit_override() -> None:

@@ -2520,6 +2520,34 @@ network or credentials.
 `web/visual/fixtures/swatch.png`, `web/visual/ui.spec.ts-snapshots/`, `web/package.json`
 (`@playwright/test`), `web/.gitignore`, `Makefile`.
 
+## Phase 59 — One conversation store for every gateway ✅
+
+**Goal.** A conversation started in one gateway or folder can be opened and continued from any
+other gateway, wherever that one runs. Per-chat folders were considered and dropped (ADR 023).
+
+**Deliverables**
+- The store moves to `AGENT_STACK_HOME`: `AppConfig.database` defaults to `<home>/agent.db`, and
+  bootstrap puts `sessions/`, `changes/`, `artifacts/` and Telegram's state there. The folder's own
+  `.agent/folder-state` stays in the workspace (`LocalChangeStore(state_file=...)`).
+- New conversations record their folder (`metadata.workspace`; `Application.new_session` and the
+  runtime's lazy creation). A turn in another folder gets one `MOVED_HEADER` note, before the
+  user's message, naming where the earlier files are; `metadata.ran_in` keeps it to once per
+  move. History, turn lists and diffs skip the note.
+- `Timeline._same_folder` refuses code rewinds and file switches for a conversation from another
+  folder; conversation rewinds still work, and `files_differ` reports nothing to restore.
+- No migration and no import command: old per-workspace chats stay unlisted (owner's decision).
+
+**Acceptance**
+- `tests/integration/test_one_store.py`: a chat made in `repo/` is listed and continued from
+  `served/`, the model reads the note once, the UI does not show it, and a code rewind there is
+  refused.
+- Real model (`tmp/smoke_tests/P59-one-store.py`): continued from folder B, it named B as its
+  folder and `repo-a/hello.txt` as the file it made earlier. With the note only in the system
+  prompt, it said `served-b/hello.txt`; that is why the note is in the turn.
+
+**Built.** `app/config.py`, `app/bootstrap.py`, `core/runtime.py`, `app/application.py`,
+`app/timeline.py`, `persistence/changes.py`, `observability/cli.py`, ADR 023.
+
 ---
 
 ---

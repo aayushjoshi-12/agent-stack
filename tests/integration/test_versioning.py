@@ -213,14 +213,15 @@ async def test_bootstrap_creates_full_object_graph(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")  # building a model needs one
-    config = AppConfig(workspace=tmp_path / "ws", db_path=tmp_path / "ws" / "index.db")
+    config = AppConfig(workspace=tmp_path / "ws", home=tmp_path / "home")
     app = build_application(config)
 
     assert isinstance(app, Application)
     assert app.agent.name == "assistant"
     assert app.run_manager is not None
     assert app.session_store is not None
-    assert (tmp_path / "ws" / ".agent" / "sessions").is_dir()
+    assert (tmp_path / "home" / "agent.db").is_file()  # the store is shared, in home (P59)
+    assert not (tmp_path / "ws" / "agent.db").exists()
 
     # The wired stores round-trip through the composition root.
     await app.session_store.save(Session(id="s1", owner_id="u1", agent_name="assistant"))

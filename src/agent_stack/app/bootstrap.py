@@ -186,18 +186,20 @@ def build_application(config: AppConfig | None = None) -> Application:
 
     This is the single composition root: infrastructure, stores, the agent definition,
     and the agent factory are wired here and nowhere else. Sessions live in
-    ``<workspace>/.agent/sessions/`` (files are the source of truth); SQLite is only the
-    index. No model call and no network access happen while wiring.
+    ``<home>/sessions/`` (files are the source of truth); SQLite is only the index. The store
+    is in ``home`` (``~/.agent-stack``), not the workspace, so every gateway sees every
+    conversation wherever it was started (P59). No model call and no network access happen
+    while wiring.
     """
     resolved = config or AppConfig.from_env()
 
     workspace = resolved.workspace
     workspace.mkdir(parents=True, exist_ok=True)
-    sessions_root = workspace / ".agent" / "sessions"
-    sessions_root.mkdir(parents=True, exist_ok=True)
+    store_root = resolved.home
+    store_root.mkdir(parents=True, exist_ok=True)
 
     db = SqliteDatabase(resolved.database)
-    conversation = FileConversationStore(sessions_root)
+    conversation = FileConversationStore(store_root)  # <home>/sessions/<id>/
     event_log = SqliteEventLogStore(db)
     session_store = SqliteSessionStore(db, conversation, event_log)
     run_store = SqliteRunStore(db)
@@ -210,8 +212,10 @@ def build_application(config: AppConfig | None = None) -> Application:
     locks = SessionLockManager()
 
     policy = WorkspacePolicy(root=workspace, allow_external=resolved.external_access != "deny")
-    artifacts = LocalArtifactStore(workspace / ".agent" / "artifacts")
-    change_store = LocalChangeStore(db, workspace / ".agent" / "changes")
+    artifacts = LocalArtifactStore(store_root / "artifacts")
+    change_store = LocalChangeStore(
+        db, store_root / "changes", state_file=workspace / ".agent" / "folder-state"
+    )
     instructions = InstructionsLoader(global_dir=resolved.home)
     rules = RulesLoader(workspace)  # `.claude/rules/`, `.agent/rules/` (P55)
     fs_tools = filesystem_tools(policy, change_store, nested_instructions=instructions, rules=rules)
@@ -409,9 +413,9 @@ def build_application(config: AppConfig | None = None) -> Application:
             session_store,
             conversation,
             change_store,
-            sessions_root=sessions_root / "sessions",
+            sessions_root=store_root / "sessions",
             artifacts_root=artifacts.root,
-            changes_root=workspace / ".agent" / "changes",
+            changes_root=store_root / "changes",
         ),
     )
     app_holder.append(application)

@@ -34,12 +34,15 @@ def snapshot_dir(root: Path, session_id: str) -> Path:
 class LocalChangeStore:
     """``ChangeStore`` backed by the index database and a directory of snapshots."""
 
-    def __init__(self, db: SqliteDatabase, root: Path) -> None:
+    def __init__(self, db: SqliteDatabase, root: Path, state_file: Path | None = None) -> None:
         self._db = db
         self._root = Path(root)
+        #: Which conversation's files the working folder holds. It describes one folder, so it
+        #: lives in that folder (``<workspace>/.agent/folder-state``) while the store is shared.
+        self._state_file = Path(state_file) if state_file else self._root / ".folder-state"
 
     async def folder_state(self) -> str | None:
-        marker = self._root / ".folder-state"
+        marker = self._state_file
         try:
             return await asyncio.to_thread(marker.read_text, encoding="utf-8") or None
         except OSError:
@@ -47,8 +50,8 @@ class LocalChangeStore:
 
     async def set_folder_state(self, session_id: str) -> None:
         def write() -> None:
-            self._root.mkdir(parents=True, exist_ok=True)
-            (self._root / ".folder-state").write_text(session_id, encoding="utf-8")
+            self._state_file.parent.mkdir(parents=True, exist_ok=True)
+            self._state_file.write_text(session_id, encoding="utf-8")
 
         await asyncio.to_thread(write)
 

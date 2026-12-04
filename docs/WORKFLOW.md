@@ -155,6 +155,7 @@ A phase may start only when every phase it depends on has passed its acceptance 
 | P56 MCP resources and prompts | P43, P52 |
 | P57 Branch diff and merge | P30, P39, P31 |
 | P58 Web visual regression suite | P24, P45, P53 |
+| P59 One conversation store for every gateway | P09, P30, P39 |
 
 ---
 

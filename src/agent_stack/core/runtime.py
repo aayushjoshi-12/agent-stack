@@ -373,7 +373,12 @@ class AgentRuntime:
     ) -> AIMessage:
         session = await self._session_store.get(session_id)
         if session is None:
-            session = Session(id=session_id, owner_id=user_id, agent_name=self._agent.name)
+            session = Session(
+                id=session_id,
+                owner_id=user_id,
+                agent_name=self._agent.name,
+                metadata=self._workspace_stamp(),
+            )
             await self._session_store.save(session)
         stored_version = session.version
 
@@ -394,6 +399,10 @@ class AgentRuntime:
 
         if notes:  # background-monitor notes that waited for this turn
             new_messages.append(HumanMessage(content=notes))
+        moved = self._other_folder(session)
+        if moved:  # once per move, in the turn itself: a system-prompt line was not enough (P59)
+            new_messages.insert(0, HumanMessage(content=moved))
+            session.metadata["ran_in"] = str(self._workspace.root if self._workspace else "")
 
         # Bound what the model sees. Resident system parts are computed once per run;
         # the message window is rebuilt each iteration as tool results accumulate.
@@ -848,6 +857,25 @@ class AgentRuntime:
             update={"content": f"{note}\n\n{text}", "tool_calls": []}
         )
         return report
+
+    def _workspace_stamp(self) -> dict[str, Any]:
+        """A new conversation remembers the folder it was started in (P59)."""
+        return {"workspace": str(self._workspace.root)} if self._workspace is not None else {}
+
+    def _other_folder(self, session: Session) -> str | None:
+        """A note for a conversation that continues in another folder than it last ran in."""
+        began = session.metadata.get("workspace")
+        last = session.metadata.get("ran_in") or began
+        if not began or self._workspace is None or Path(str(last)) == self._workspace.root:
+            return None
+        here = self._workspace.root
+        return (
+            f"{MOVED_HEADER}\n"
+            f"It was started in {began} and now continues in {here}. Everything it created, "
+            f"read or edited in {began} is still there: a relative path from then, like "
+            f"notes.txt, means {began}/notes.txt, not {here}/notes.txt. Reach those files by "
+            "full path (outside this folder each access needs approval)."
+        )
 
     async def _resident_parts(self) -> Sequence[str]:
         """The ordered resident system parts, or just the base prompt when unwired."""
@@ -1490,6 +1518,11 @@ def _with_summary(parts: Sequence[str], summary: str | None) -> list[str]:
     if summary is None:
         return list(parts)
     return [*parts[:1], summary, *parts[1:]]
+
+
+#: Starts the note a conversation gets when it continues in another folder (P59). The runtime
+#: adds it as a human-role message; UIs and the turn list skip it.
+MOVED_HEADER = "[This conversation moved folders]"
 
 
 #: What the model reads for a call whose run died while it ran (P54).

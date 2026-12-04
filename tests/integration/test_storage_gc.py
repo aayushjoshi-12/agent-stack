@@ -183,10 +183,11 @@ async def test_gc_keeps_anything_touched_within_the_grace_period(world: World) -
 def test_cli_gc_is_a_dry_run_unless_applied(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("AGENT_STACK_WORKSPACE", str(tmp_path))
+    monkeypatch.setenv("AGENT_STACK_WORKSPACE", str(tmp_path / "ws"))
+    monkeypatch.setenv("AGENT_STACK_HOME", str(tmp_path / "home"))  # the store lives here (P59)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test")
     monkeypatch.delenv("AGENT_STACK_DB", raising=False)
-    old = tmp_path / ".agent" / "artifacts" / "0123456789abcdef0123456789abcdef.txt"
+    old = tmp_path / "home" / "artifacts" / "0123456789abcdef0123456789abcdef.txt"
     old.parent.mkdir(parents=True)
     old.write_text("orphan")
     stamp = (datetime.now(UTC) - timedelta(days=3)).timestamp()
