@@ -1,16 +1,18 @@
-# Status snapshot (2026-11-29)
+# Status snapshot (2026-12-04)
 
 Where the project stands and what to do next. Written so a fresh session can pick it up
 cold. `git log` has the later truth.
 
 ## State
 
-- Phases P00-P61 built. `make check` (ruff, strict mypy, 1003 pytest, web Biome, tsc and tests)
-  green; web build green; web screenshot suite 9/9 on macOS and Linux. Optional extras: `--extra browser` (`web_screenshot`), `--extra otel`
-  (tracing); without them those tests skip. Private repo, `main`. `.claude/skills/` is local only (gitignored, removed from history).
-- Run it: `agent-stack` (TUI), `agent-stack chat` (line REPL), `agent-stack telegram`
-  (bot), `agent-stack audit tail`. Default model `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free`
-  (`AGENT_STACK_MODEL`); see `.env.example` for every variable.
+- Phases P00-P61 built. `make check` (ruff, strict mypy, pytest, web Biome, tsc and tests) green
+  on macOS and Linux CI; a Windows CI job runs the Python suite without blocking (not yet green
+  there). Optional extras: `--extra browser` (`web_screenshot`), `--extra otel` (tracing).
+  Being prepared for public release (`docs/RELEASE.md`).
+- Run it: `agent-stack` (TUI), `agent-stack serve` (web and Telegram, `docs/DEPLOY.md`),
+  `agent-stack chat`, `agent-stack run`. Default model, main and side work:
+  `openrouter:nvidia/nemotron-3-ultra-550b-a55b:free` (`AGENT_STACK_MODEL`,
+  `AGENT_STACK_SMALL_MODEL`); `.env.example` lists every variable.
 
 | Area | Phases | Notes |
 |---|---|---|
@@ -39,6 +41,17 @@ cold. `git log` has the later truth.
 - **`/model`** switches the main model for the next runs (TUI, Telegram, web, until restart).
 - **Monitors, `web_search`, `web_fetch`** (reader mode by default), ideas inbox, headless runs.
 - **Built-in skills** `handoff` and `smoke-test` ship in `src/agent_stack/skills/builtin/`.
+- **One store, any gateway (P59):** conversations in `~/.agent-stack`; web, Telegram and `serve`
+  work in `~/.agent-stack/workspace` by default.
+- **Deploy (P60):** `agent-stack serve`, `make serve`/`make service`, service files for systemd,
+  launchd, Termux and Windows; the web UI is a static export served on the API's port.
+- **Cross-platform:** line endings kept exactly through edits and rewinds; Windows drive paths,
+  `.cmd` programs and process checks handled; a Windows CI job.
+- **Context (P61):** sectioned system prompt; time and todo list after the last message on
+  every call; the surface (TUI, web, Telegram) named so replies fit it.
+- **Web:** replies render as Markdown while they stream; copy and fork icons under replies.
+- **Auto mode:** a Jev "allow" runs when over 50% sure; a "deny" still needs 70%.
+- **Free by default:** main and small model are the free Nemotron Ultra.
 
 ## Context engineering (where it stands)
 
@@ -55,7 +68,7 @@ for real in the TUI (a subagent's context, 2026-11-27).
 ## Small model for side work
 
 - `AGENT_STACK_SMALL_MODEL` (ADR 014): the `explorer` subagent and conversation titles use a
-  cheaper model; answers and all file edits use the main model. Cost totals show the per-model
+  cheaper model (by default the same free model as the main one); answers and all file edits use the main model. Cost totals show the per-model
   split (`/cost` on Telegram, the web chip's tooltip). `main` turns it off.
 - Fixed on the way: renaming a conversation while a run was going was silently undone when the
   run saved its session at the end.
@@ -63,7 +76,7 @@ for real in the TUI (a subagent's context, 2026-11-27).
 ## Files the agent changed (TUI, web)
 
 - `write_file`/`edit_file` report each change (text before and after) through the run context to a
-  change store: SQLite indexes ids and paths, the snapshots live in `.agent/changes/`
+  change store: SQLite indexes ids and paths, the snapshots live in `~/.agent-stack/changes/`
   (ADR-008). `Application.changed_files` / `changed_file` give the net diff per file (a run or the
   whole conversation, subagent runs included).
 - TUI: a write/edit card opens on the diff of that call; `ctrl+g` lists every changed file with
@@ -89,26 +102,20 @@ for real in the TUI (a subagent's context, 2026-11-27).
 
 ## Not done
 
-The export `missing-features-and-codebase-improvements-2026-11-27.md` is built except what is
-listed here. Each item's detail is in `tmp/tickets/` (local); finished ones there are marked
-**Done (commit)**.
+Detail for each item is in `tmp/tickets/` (local only).
 
-- **On hold or dropped by the owner:** deployment on the laptop; local-model benchmark and
-  tuning (after deployment); running commands in a container (after deployment); model routing
-  by task or cost (not decided); a cheap writer model (skipped); embedding memory (dropped).
-- **Bugs and gaps:** `RunManager.recover()` is never called, so a crashed run stays RUNNING
-  (P54); MCP reads only the first page of `tools/list`, an HTTP server's lost connection is not
-  detected, a dead server is found only by the next call (P52); a refused MCP prompt still names
-  a TUI session (P56); an empty fork leaves a session row with no folder (P50); outcome-unknown
-  tool results are not shown in the UIs (P54).
+- **Not built, by choice or not yet:** running commands in a container or sandbox (the next big
+  phase); local-model benchmarks; model routing by task or cost; embedding memory (dropped).
+- **Gaps:** an MCP HTTP server's lost connection is found only by the next call (P52); a refused
+  MCP prompt still names a TUI session (P56); an empty fork leaves a session row with no folder
+  (P50); outcome-unknown tool results are not marked in the UIs (P54).
 - **Small features:** Telegram `/diff` and `/merge`, `agent-stack diff|merge`, a
-  `compare_branches` tool, export showing a merge note as a user line (P57); user-level and
-  nested rules folders, rules on search hits and shell commands, monorepo per-package
-  permissions (P55); MCP resource templates, subscriptions and argument completion, the web
-  prompt-argument hint (P56); the memory suggester sees only the last turn (P53); auto mode in a
-  subagent judges against the parent's task (P49); HTTP-date Retry-After, retry events for
-  compaction, failover for side models (P51); `.claude/CLAUDE.md` is not read.
-- **Tests:** TUI screenshot tests, more web screenshot states, free ports for parallel runs (P58).
+  `compare_branches` tool (P57); user-level and nested rules folders, rules on search hits and
+  shell commands (P55); MCP resource templates, subscriptions and argument completion (P56); the
+  memory suggester sees only the last turn (P53); retry events for compaction and failover for
+  side models (P51); a tool-description audit against Anthropic's tool-writing guide (P61).
+- **Tests:** TUI screenshot tests (P58).
+- **Unverified on real machines:** the systemd unit, Termux, Windows, Telegram inside `serve`.
 
 - **P24 Web gateway: done** (kept here for its notes). `agent-stack web` serves the API
   (`gateways/web/`): sessions, messages, a resumable SSE stream (`Last-Event-ID`), cancel (also
@@ -127,11 +134,11 @@ listed here. Each item's detail is in `tmp/tickets/` (local); finished ones ther
   the web History panel and "Fork a branch from here".)
   Branch granularity: messages are saved when a run ends, so forking at an event inside a run
   gives the conversation as it stood *before* that run; fork at `run.completed` to keep it.
-  Branches do not copy `artifacts/` (workspace-scoped) and show up in the picker as
+  Branches do not copy `artifacts/` and show up in the picker as
   "<title> (branch)". The tests that build the app need `OPENROUTER_API_KEY` set (any value).
-- **Public release** (the repo is private on purpose): MIT licence, architecture diagram and
-  privacy scan done (`docs/RELEASE.md`); left: a demo recording, an ADR "why not just
-  LangGraph", revoking the dev Telegram token.
+- **Public release:** MIT licence, architecture diagram and privacy scan done
+  (`docs/RELEASE.md`); left for the owner: revoking the dev Telegram token, a demo recording,
+  and making the repository public.
 
 ## Verification status
 
@@ -157,7 +164,7 @@ Still unverified (do these next):
 
 ## Known limits (written down, not hidden)
 
-- Artifacts are workspace-scoped: deleting a conversation leaves its large-output files until
+- Artifacts live in `~/.agent-stack/artifacts`: deleting a conversation leaves its large-output files until
   `agent-stack gc --apply` (P50) finds nothing references them; GC never runs by itself, and
   keeps anything touched in the last 24 hours. Folders the index has no row for are reported,
   never deleted (rules: `docs/design/conversation-storage.md` section 9).
@@ -177,8 +184,7 @@ Still unverified (do these next):
   tested, but the app never writes them (no query has needed them).
 - `chat_fts` (P32) keeps a copy of message text in `agent.db`; deleting a conversation removes
   its rows. The transcripts stay the source of truth.
-- `.claude/CLAUDE.md` is not read as instructions (`AGENTS.md`, `CLAUDE.md` and the `.local.md`
-  overlays are). Two local skills are skipped because their frontmatter name differs from their
+- Two local skills are skipped because their frontmatter name differs from their
   folder (`image-to-code-skill`, `taste-skill`).
 
 ## Decisions already made (do not relitigate)

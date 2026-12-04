@@ -28,6 +28,7 @@ LangChain messages). One runtime, many gateways (CLI/TUI, Web, Telegram).
 
 ```bash
 make install    # uv sync + npm ci in web/
+make serve      # web + Telegram in one process (WORKSPACE=...); make service installs it
 make check      # the commit gate: Python ruff + mypy + pytest, web Biome + tsc + tests
 make fmt        # ruff import-sort + format, Biome format + safe fixes in web/
 make run        # python -m agent_stack
@@ -118,17 +119,20 @@ parallel.
 
 ```
 src/agent_stack/
-├── core/         # Agent, AgentRuntime, Session, Run, events, context, locks
-├── models/       # model factory
-├── tools/        # registry, executor, builtins
-├── persistence/  # store protocols + sqlite index + file conversation store
-├── memory/       # cross-session memory
-├── artifacts/    # large-output storage
-├── skills/       # SKILL.md discovery + progressive loading
-├── context/      # AGENTS.md loading + context building
-├── subagents/    # delegation
-├── gateways/     # CLI/TUI, Web, Telegram
-└── app/          # config, application service, bootstrap (composition root)
+├── core/          # Agent, AgentRuntime, Session, Run, events, context building, locks
+├── models/        # model factory, retries, prompt caching, decision models
+├── tools/         # registry, executor, builtins, MCP
+├── persistence/   # store protocols, sqlite index, file conversation store, change store, gc
+├── context/       # system prompt composer, AGENTS.md and rules loading, summarizer
+├── skills/        # SKILL.md discovery + progressive loading
+├── memory/        # cross-session memory
+├── approval/      # auto mode (rules, then the decision model)
+├── monitor/       # background watchers
+├── subagents/     # delegation
+├── artifacts/     # large-output storage
+├── observability/ # CLI entry, logs, metrics, audit
+├── gateways/      # TUI, Web, Telegram, CLI, serve
+└── app/           # config, application service, bootstrap (composition root), service files
 ```
 
 Note: `.claude/skills/` holds repo-scoped skills (the web design skills plus the ponytail
