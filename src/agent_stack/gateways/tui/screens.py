@@ -7,7 +7,7 @@ delete, a callback the app supplies); none touches storage or the runtime itself
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from textual.binding import Binding
@@ -420,6 +420,42 @@ REWIND_CHOICES = (
     ("code", "Restore code (keep the conversation)"),
     ("cancel", "Never mind"),
 )
+
+
+class ThemeScreen(ModalScreen[str | None]):
+    """Pick a colour theme; moving the highlight previews it, Esc puts the old one back."""
+
+    BINDINGS: ClassVar[list[Any]] = [Binding("escape,q", "cancel", "cancel")]
+
+    def __init__(self, choices: Sequence[tuple[str, str]], current: str) -> None:
+        super().__init__()
+        self._choices = list(choices)
+        self._current = current
+
+    def compose(self):  # type: ignore[no-untyped-def]
+        with Vertical(id="picker-card"):
+            yield Static("[bold $primary]Theme[/]", id="picker-title")
+            yield OptionList(
+                *(Option(escape(label), id=name) for name, label in self._choices),
+                id="picker-list",
+            )
+            yield Static("[$foreground-muted]enter choose · esc cancel[/]", id="picker-foot")
+
+    def on_mount(self) -> None:
+        names = [name for name, _ in self._choices]
+        if self._current in names:
+            self.query_one(OptionList).highlighted = names.index(self._current)
+
+    def on_option_list_option_highlighted(self, event: OptionList.OptionHighlighted) -> None:
+        if event.option.id:
+            self.app.theme = event.option.id
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(event.option.id)
+
+    def action_cancel(self) -> None:
+        self.app.theme = self._current
+        self.dismiss(None)
 
 
 class RewindScreen(ModalScreen["tuple[LineTurn, str] | None"]):

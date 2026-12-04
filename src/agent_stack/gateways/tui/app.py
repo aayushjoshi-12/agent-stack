@@ -24,7 +24,9 @@ live in ``rows.py``, ``chrome.py`` and ``screens.py``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
+from pathlib import Path
 from typing import Any, ClassVar, cast
 
 from textual import events
@@ -38,10 +40,11 @@ from agent_stack.app.application import Application, IdentityResolver
 from agent_stack.gateways.tui.chrome import HelpScreen, PromptArea, Sidebar
 from agent_stack.gateways.tui.commands import CommandsMixin
 from agent_stack.gateways.tui.runs import RunsMixin
+from agent_stack.gateways.tui.screens import ThemeScreen
 from agent_stack.gateways.tui.sessions import SessionsMixin
 from agent_stack.gateways.tui.status import StatusMixin
 from agent_stack.gateways.tui.tabs import TabBar
-from agent_stack.gateways.tui.theme import DARK, DEFAULT_THEME, LIGHT, THEMES
+from agent_stack.gateways.tui.theme import CHOICES, DEFAULT_THEME, THEMES
 from agent_stack.gateways.tui.timeline import TimelineMixin
 
 __all__ = ["TuiApp", "TuiCommands"]
@@ -68,7 +71,7 @@ class TuiCommands(Provider):
             ("Copy a reference to this point", app.action_make_reference),
             ("Put this conversation's files in the folder", app.action_restore_files),
             ("Toggle sidebar", app.action_toggle_sidebar),
-            ("Switch dark / light theme", app.action_toggle_theme),
+            ("Choose theme…", app.action_toggle_theme),
             ("Keyboard shortcuts", app.action_help),
             ("Interrupt last subagent", app.action_interrupt_subagent),
             ("Focus prompt", lambda: app.query_one("#prompt", PromptArea).focus()),
@@ -113,7 +116,7 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         Binding("ctrl+o", "switch_session", "chats"),
         Binding("ctrl+g", "show_changes", "files"),
         Binding("ctrl+b", "toggle_sidebar", "sidebar"),
-        Binding("ctrl+t", "toggle_theme", "theme", show=False),
+        Binding("ctrl+t", "toggle_theme", "theme", show=False),  # opens the theme picker
         Binding("f1", "help", "help"),
     ]
     #: Only ours: Textual's own (Keys, Maximize, Screenshot, Theme) duplicate them or do not apply.
@@ -135,6 +138,9 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         for theme in THEMES:
             self.register_theme(theme)
         wanted = application.config.theme
+        if wanted == DEFAULT_THEME:  # not set in the environment: the last one picked
+            with contextlib.suppress(OSError):
+                wanted = self._theme_file.read_text(encoding="utf-8").strip() or wanted
         self.theme = wanted if wanted in self.available_themes else DEFAULT_THEME
 
         self._last_escape = 0.0
@@ -298,8 +304,21 @@ class TuiApp(CommandsMixin, TimelineMixin, SessionsMixin, RunsMixin, StatusMixin
         self.screen.set_class(self._sidebar_override is True, "-show-sidebar")
         self.screen.set_class(self._sidebar_override is False, "-hide-sidebar")
 
+    @property
+    def _theme_file(self) -> Path:
+        return Path(self.application.config.home) / "tui-theme"
+
     def action_toggle_theme(self) -> None:
-        self.theme = LIGHT.name if self.theme == DARK.name else DARK.name
+        """Ctrl+T: pick a theme (previewed as you move); the choice is kept for next time."""
+
+        def chosen(name: str | None) -> None:
+            if name is None:
+                return
+            with contextlib.suppress(OSError):
+                self._theme_file.parent.mkdir(parents=True, exist_ok=True)
+                self._theme_file.write_text(name + "\n", encoding="utf-8")
+
+        self.push_screen(ThemeScreen(CHOICES, self.theme), chosen)
 
     def action_help(self) -> None:
         self.push_screen(HelpScreen())

@@ -56,9 +56,10 @@ Without installing, use `uv run agent-stack` (or `uv run python -m agent_stack`)
 Point it elsewhere with `AGENT_STACK_WORKSPACE=/path` (`AGENT_STACK_DB` overrides the
 SQLite index path; `AGENT_STACK_MODEL` the model).
 
-The TUI inherits your terminal's colours (no palette of its own). It assumes a dark
-terminal; on a light terminal set `AGENT_STACK_THEME=ansi-light` (see
-[ADR 011](docs/decisions/011-terminal-native-theme.md)).
+TUI themes: `ctrl+t` (or "Choose theme…" in `ctrl+p`) picks agent-stack dark (default) or light,
+Catppuccin Mocha or Latte, Carbonfox, or your terminal's own colours (`ansi-dark`, `ansi-light`).
+Moving through the list previews each one, and the choice is kept in `~/.agent-stack/tui-theme`.
+`AGENT_STACK_THEME=<name>` sets it from the environment instead.
 
 ## Ideas inbox
 

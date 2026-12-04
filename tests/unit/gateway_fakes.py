@@ -7,8 +7,9 @@ real model, store, or event bus is touched.
 from __future__ import annotations
 
 import itertools
+import tempfile
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,6 +50,7 @@ class FakeConfig:
     workspace: Path = Path(".")
     model: str = "test:model"
     theme: str = "agent-stack-dark"
+    home: Path = field(default_factory=lambda: Path(tempfile.mkdtemp(prefix="agent-stack-home-")))
     context_window: int = 200_000
     budget_usd: float | None = None
     rate_messages: int | None = 30

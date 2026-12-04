@@ -1155,17 +1155,33 @@ async def test_sidebar_follows_the_width_as_the_terminal_is_resized() -> None:
         assert sidebar.styles.display != "none"
 
 
-async def test_default_theme_is_dark_and_ctrl_t_toggles_dark_and_light() -> None:
-    app = _app()  # the fake config now carries the real default theme
+async def test_ctrl_t_picks_a_theme_previews_it_and_remembers_it() -> None:
+    from agent_stack.gateways.tui.screens import ThemeScreen
+
+    app = _app()  # the fake config carries the real default theme and a temporary home
 
     async with app.run_test(size=(140, 40)) as pilot:
         assert app.theme == "agent-stack-dark" and app.current_theme.dark
         await pilot.press("ctrl+t")
         await pilot.pause()
-        assert app.theme == "agent-stack-light"
-        await pilot.press("ctrl+t")
+        assert isinstance(app.screen, ThemeScreen)
+        await pilot.press("down", "down")  # light, then Catppuccin Mocha: previewed as it moves
+        await pilot.pause()
+        assert app.theme == "catppuccin-mocha"
+        await pilot.press("escape")  # cancel puts the old one back
         await pilot.pause()
         assert app.theme == "agent-stack-dark"
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        await pilot.press("down", "down", "down", "down", "enter")
+        await pilot.pause()
+        assert app.theme == "carbonfox"
+        saved = app.application.config.home / "tui-theme"
+        assert saved.read_text().strip() == "carbonfox"
+
+    again = TuiApp(app.application)  # type: ignore[arg-type]
+    async with again.run_test(size=(140, 40)):
+        assert again.theme == "carbonfox"  # kept for next time
 
 
 # ── cost ─────────────────────────────────────────────────────────────────────

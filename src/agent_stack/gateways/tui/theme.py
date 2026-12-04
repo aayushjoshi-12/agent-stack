@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from textual.theme import Theme
 
-__all__ = ["DARK", "DEFAULT_THEME", "LIGHT", "THEMES"]
+__all__ = ["CARBONFOX", "CHOICES", "DARK", "DEFAULT_THEME", "LIGHT", "THEMES"]
 
 DEFAULT_THEME = "agent-stack-dark"
 
@@ -63,4 +63,42 @@ LIGHT = Theme(
     },
 )
 
-THEMES: tuple[Theme, ...] = (DARK, LIGHT)
+#: Nightfox's Carbonfox (github.com/EdenEast/nightfox.nvim), mapped onto Textual's roles.
+CARBONFOX = Theme(
+    name="carbonfox",
+    primary="#78a9ff",
+    secondary="#be95ff",
+    accent="#33b1ff",
+    success="#25be6a",
+    warning="#08bdba",
+    error="#ee5396",
+    foreground="#f2f4f8",
+    background="#161616",
+    surface="#202020",
+    panel="#2a2a2a",
+    dark=True,
+    variables={
+        "foreground-muted": "#9b9ea4",
+        "footer-key-foreground": "#78a9ff",
+        "footer-description-foreground": "#9b9ea4",
+        "footer-background": "#202020",
+        "scrollbar": "#353535",
+        "scrollbar-hover": "#484848",
+        "scrollbar-active": "#78a9ff",
+        "scrollbar-background": "#161616",
+    },
+)
+
+THEMES: tuple[Theme, ...] = (DARK, LIGHT, CARBONFOX)
+
+#: What the theme picker offers, in order: (Textual theme name, label). Catppuccin and the
+#: terminal's own colours (``ansi-*``: your terminal's palette and background) ship with Textual.
+CHOICES: tuple[tuple[str, str], ...] = (
+    (DARK.name, "agent-stack dark (default)"),
+    (LIGHT.name, "agent-stack light"),
+    ("catppuccin-mocha", "Catppuccin Mocha"),
+    ("catppuccin-latte", "Catppuccin Latte"),
+    (CARBONFOX.name, "Carbonfox"),
+    ("ansi-dark", "Terminal colours (dark)"),
+    ("ansi-light", "Terminal colours (light)"),
+)
