@@ -257,6 +257,19 @@ class _Held:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
+async def _all_pages(list_page: Callable[..., Any], field: str) -> list[Any]:
+    """Every item of a paginated MCP list (tools, prompts), following ``nextCursor``."""
+    items: list[Any] = []
+    cursor: str | None = None
+    for _ in range(1000):  # a server that never stops paging is cut off, not followed forever
+        page = await list_page(cursor=cursor, cache_mode="bypass")
+        items += getattr(page, field)
+        cursor = page.next_cursor
+        if not cursor:
+            break
+    return items
+
+
 class McpManager:
     """Starts the configured servers, hands out their tools, restarts and stops them."""
 
@@ -328,12 +341,13 @@ class McpManager:
 
     async def _list(self, held: _Held, client: Any) -> None:
         name, capabilities = held.config.name, client.server_capabilities
-        listed = await client.list_tools(cache_mode="bypass")
-        held.tools = [_wrap(self._call, name, t) for t in listed.tools]
+        held.tools = [
+            _wrap(self._call, name, t) for t in await _all_pages(client.list_tools, "tools")
+        ]
         held.resources = capabilities.resources is not None
         prompts = []
         if capabilities.prompts is not None:
-            for prompt in (await client.list_prompts(cache_mode="bypass")).prompts:
+            for prompt in await _all_pages(client.list_prompts, "prompts"):
                 prompts.append(
                     McpPrompt(
                         command=f"mcp__{_safe(name)}__{_safe(prompt.name)}",
