@@ -145,6 +145,8 @@ class RunContext:
     skill_scope: SkillScope = field(default_factory=SkillScope)
     #: What the user asked at the top of this run tree; auto mode judges a subagent's calls by it.
     request: str | None = None
+    #: The gateway the top-level message came through (tui, web, telegram, cli), or "".
+    surface: str = ""
 
 
 _current: ContextVar[RunContext | None] = ContextVar("agent_stack_run_context", default=None)

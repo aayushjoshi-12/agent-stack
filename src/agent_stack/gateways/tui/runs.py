@@ -56,7 +56,11 @@ class RunsMixin(App[None]):
         self, tab: Conversation, text: str, images: tuple[Image, ...] = ()
     ) -> None:
         envelope = MessageEnvelope(
-            principal=self._principal, session=tab.session_id or "", text=text, images=images
+            principal=self._principal,
+            session=tab.session_id or "",
+            text=text,
+            images=images,
+            surface="tui",
         )
         handle = await self.application.send_message(envelope)
         tab.run_id = handle.run_id

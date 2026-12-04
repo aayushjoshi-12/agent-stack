@@ -5,7 +5,7 @@ cold. `git log` has the later truth.
 
 ## State
 
-- Phases P00-P60 built. `make check` (ruff, strict mypy, 998 pytest, web Biome, tsc and tests)
+- Phases P00-P61 built. `make check` (ruff, strict mypy, 1003 pytest, web Biome, tsc and tests)
   green; web build green; web screenshot suite 9/9 on macOS and Linux. Optional extras: `--extra browser` (`web_screenshot`), `--extra otel`
   (tracing); without them those tests skip. Private repo, `main`. `.claude/skills/` is local only (gitignored, removed from history).
 - Run it: `agent-stack` (TUI), `agent-stack chat` (line REPL), `agent-stack telegram`

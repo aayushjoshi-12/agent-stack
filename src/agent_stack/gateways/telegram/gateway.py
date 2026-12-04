@@ -1235,6 +1235,7 @@ class TelegramGateway:
                     text=text,
                     metadata={"idempotency_key": key},
                     images=images,
+                    surface="telegram",
                 )
             )
             chat.run_id = handle.run_id

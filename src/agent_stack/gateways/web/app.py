@@ -704,7 +704,11 @@ def create_app(
         try:
             handle = await application.send_message(
                 MessageEnvelope(
-                    principal=principal, session=session_id, text=body.text, images=images
+                    principal=principal,
+                    session=session_id,
+                    text=body.text,
+                    images=images,
+                    surface="web",
                 )
             )
         except BudgetExceededError as exc:

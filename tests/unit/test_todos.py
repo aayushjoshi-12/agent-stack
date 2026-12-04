@@ -139,7 +139,7 @@ async def test_tools_refuse_outside_a_run(db: SqliteDatabase) -> None:
         assert "only available inside a run" in await tools[name].ainvoke(args)
 
 
-async def test_open_todos_are_shown_in_the_system_prompt_every_call(
+async def test_open_todos_ride_at_the_end_of_every_call_not_in_the_system_prompt(
     db: SqliteDatabase, tmp_path: Path
 ) -> None:
     from agent_stack.context.composer import SystemPromptComposer
@@ -161,9 +161,32 @@ async def test_open_todos_are_shown_in_the_system_prompt_every_call(
 
     with run_context(_context("s1")):
         parts = await composer.parts(base_prompt="BASE")
-    assert parts[0] == "BASE"
-    assert "[x] 1. write the parser" in parts[1]
-    assert "[ ] 2. run the tests" in parts[1]
+        tail = await composer.tail()
+        assert "run the tests" not in "".join(parts)  # a change must not touch the cached prefix
+        assert tail and "[x] 1. write the parser" in tail and "[ ] 2. run the tests" in tail
+        await store.complete("s1", 2)
+        assert "[x] 2. run the tests" in (await composer.tail() or "")  # current mid-run
+    assert await composer.tail() is None  # no run, no list
     parts = await composer.parts(base_prompt="BASE")
-    assert parts[0] == "BASE" and len(parts) == 2  # no run, no todo block
+    assert parts[0] == "BASE" and len(parts) == 2
     assert f"Workspace: {tmp_path}" in parts[1] and "Today: " in parts[1]  # the environment
+    assert "Surface:" not in parts[1]  # no gateway named, no line
+
+
+async def test_the_environment_names_the_surface_the_message_came_through(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    from agent_stack.context.composer import SystemPromptComposer
+    from agent_stack.context.instructions import InstructionsLoader
+    from agent_stack.memory import MemoryIndex
+    from agent_stack.skills import SkillLoader, SkillRegistry
+
+    composer = SystemPromptComposer(
+        instructions=InstructionsLoader(),
+        skills=SkillRegistry(SkillLoader([tmp_path / "none"])),
+        memory=MemoryIndex(tmp_path),
+        workspace_root=tmp_path,
+    )
+    with run_context(replace(_context("s1"), surface="telegram")):
+        env = (await composer.parts(base_prompt="BASE"))[-1]
+    assert "Surface: Telegram on a phone" in env and "tables and headings do not" in env

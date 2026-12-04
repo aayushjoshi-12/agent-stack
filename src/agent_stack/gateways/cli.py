@@ -195,7 +195,11 @@ async def run_cli(
             for image in images:
                 console.print(f"[dim]\\[image: {escape(image.name)}][/]")
             envelope = MessageEnvelope(
-                principal=principal_id, session=session, text=text, images=images
+                principal=principal_id,
+                session=session,
+                text=text,
+                images=images,
+                surface="cli",
             )
             try:
                 async for _event in gateway.handle_message(application, envelope):
@@ -236,7 +240,7 @@ async def run_once(
 
     session = await application.new_session(principal)
     envelope = MessageEnvelope(
-        principal=principal, session=session, text=UNATTENDED_NOTICE + prompt
+        principal=principal, session=session, text=UNATTENDED_NOTICE + prompt, surface="cli"
     )
     gateway = LineGateway(out=console, approver=decide)
     try:

@@ -306,3 +306,32 @@ async def test_concurrent_runs_calibrate_against_their_own_estimate() -> None:
 
     assert estimates["short"] != estimates[long]
     assert sorted(calibrations) == sorted([(estimates["short"], 111), (estimates[long], 999)])
+
+
+async def test_the_tail_goes_after_the_last_message_on_every_call() -> None:
+    class Tail:
+        def __init__(self) -> None:
+            self.n = 0
+
+        async def parts(self, *, base_prompt: str) -> list[str]:
+            return [base_prompt]
+
+        async def tail(self) -> str:
+            self.n += 1
+            return f"todo list v{self.n}"
+
+    model = FakeChatModel(
+        [AIMessage(content="", tool_calls=[{"name": "nope", "args": {}, "id": "c1"}]), ai("done")]
+    )
+    runtime = _runtime(
+        model,
+        InMemorySessionStore(),
+        context_builder=ContextBuilder(),
+        system_parts=Tail(),  # type: ignore[arg-type]
+    )
+    await runtime.run(session_id="s1", user_id="u1", message="go")
+
+    first, second = model.calls
+    assert first[-1].content == "todo list v1" and first[-2].content == "go"
+    assert isinstance(second[-2], ToolMessage) and second[-1].content == "todo list v2"
+    assert first[0].content == second[0].content  # the system message (cached prefix) is unchanged

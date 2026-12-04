@@ -1228,7 +1228,9 @@ class AgentRuntime:
         )
         if memo is not None:
             memo["raw_estimate"] = ctx.raw_estimate  # per run: concurrent runs share this runtime
-        return [SystemMessage(content="\n\n".join(ctx.system)), *ctx.messages]
+        tail = await self._system_parts.tail() if self._system_parts is not None else None
+        end = [HumanMessage(content=tail)] if tail and ctx.messages else []
+        return [SystemMessage(content="\n\n".join(ctx.system)), *ctx.messages, *end]
 
     async def _save_session(self, session: Session, stored_version: int) -> None:
         """Save the session at the end of a run without undoing a rename made during it.

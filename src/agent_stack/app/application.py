@@ -149,6 +149,7 @@ class Application:
             parent_run_id=parent_run_id,
             notes=notes,
             images=tuple(envelope.images),
+            surface=envelope.surface,
         )
         first = parent_run_id is None and self.title_model is not None
         if first:

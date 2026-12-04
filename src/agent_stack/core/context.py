@@ -127,6 +127,11 @@ class SystemPartsProvider(Protocol):
 
     async def parts(self, *, base_prompt: str) -> Sequence[str]: ...
 
+    async def tail(self) -> str | None:
+        """Text that changes during a run (the todo list), put after the last message on every
+        call: always current, nearest the model's attention, and outside the cached prefix."""
+        ...
+
 
 #: Room kept for the "earlier messages were dropped" note, so the budget still holds with it.
 _NOTE_TOKENS = 60

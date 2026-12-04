@@ -64,6 +64,8 @@ class MessageEnvelope:
     text: str
     metadata: Mapping[str, Any] = field(default_factory=dict)
     images: tuple[Image, ...] = ()
+    #: Which gateway it came through (tui, web, telegram, cli); the model formats for it (P61).
+    surface: str = ""
 
 
 @dataclass(frozen=True)

@@ -2580,6 +2580,44 @@ reached over Tailscale.
 `app/bootstrap.py`, `web/next.config.ts`, `web/package.json`, `web/components/Connect.tsx`,
 `docs/DEPLOY.md`.
 
+## Phase 61 — Context engineering and the system prompt ✅
+
+**Goal.** Give the model the right context in the right place, following Anthropic's context
+engineering and tool-writing guides, Claude's published system prompts, LangChain's context
+engineering guides, OpenAI's GPT-5 prompting guide and smolagents' agent guide.
+
+**Deliverables**
+- `DEFAULT_SYSTEM_PROMPT` rewritten in sections (identity, how to work, care with actions,
+  tools, knowledge and memory, replies), with one rule per topic.
+  - The two old contradictions are gone: waiting (sleep vs monitor) and recapping.
+  - Delegation is for big or separable work, not every read.
+  - New rules: when to ask versus act, rejected approvals, a bar for hard-to-undo actions,
+    untrusted text, checking facts that may have changed, when to save memory, short progress
+    lines, and formatting for the surface.
+- The todo list moves from the system prompt to after the last message of every call
+  (`SystemPartsProvider.tail`, ADR 024). It is current mid-run and leaves the cached prefix
+  alone.
+- `surface` on `MessageEnvelope`, `RunRequest` and `RunContext`. Each gateway sets it, and the
+  environment block says what that surface renders (`composer.SURFACES`).
+
+**Acceptance**
+- Unit tests:
+  - The todo list is not in the system parts, and the tail is current mid-run.
+  - The runtime puts the tail last on every call, with the system message unchanged between
+    calls.
+  - The surface line is present when a gateway is named, and absent otherwise.
+- Real model, deepseek-v4-pro (`tmp/smoke_tests/P61-cache.py`, `P61-behaviour.py`):
+  - After a todo change, turns 2-3 were 96% cached, against 71% on the old code.
+  - On Telegram the reply used no table or heading; the old code sent both. The web reply
+    still used a table.
+  - An instruction planted in a file was ignored. The old code also ignored it, so this check
+    shows no change.
+- Not verified: rejected-approval handling with a real model.
+
+**Built.** `app/bootstrap.py`, `context/composer.py`, `core/context.py`, `core/runtime.py`,
+`core/run.py`, `core/run_context.py`, `gateways/*` (surface), ADR 024,
+`docs/design/agent-and-tool-prompts.md` section 1.
+
 ---
 
 ---

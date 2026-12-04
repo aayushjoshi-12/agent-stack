@@ -98,6 +98,8 @@ class RunRequest:
     images: tuple[Image, ...] = ()
     #: A subagent's top-level user request (its ``message`` is the parent model's task).
     request: str | None = None
+    #: The gateway the message came through; the system prompt names it (P61).
+    surface: str = ""
 
 
 @dataclass
@@ -259,6 +261,7 @@ class RunManager:
                 agent=runtime.agent,
                 services=self,
                 request=request.request or request.message,
+                surface=request.surface,
             )
             with run_context(context):
                 result = await runtime.run(

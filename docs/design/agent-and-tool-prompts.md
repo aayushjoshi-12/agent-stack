@@ -38,46 +38,25 @@ system prompt, the builtin tool descriptions, and the subagent delegation guidan
 
 ## 1. Default agent system prompt
 
-Replaces `DEFAULT_SYSTEM_PROMPT` in `app/bootstrap.py`. Written for our toolset and
-for the subagent/parent relationship we are building (P20), but keeps the runtime's
-promise of "answer directly and concisely".
+Rewritten in P61; the copy lives in `DEFAULT_SYSTEM_PROMPT` (`app/bootstrap.py`), not here, so
+the two cannot drift. Its shape and the sources behind each part:
 
-```text
-You are a helpful personal assistant. Answer the user's request directly and
-concisely — no preamble, no recap of what you did unless asked.
+| Section | What it settles | Source |
+| --- | --- | --- |
+| Identity | agent-stack on the user's machine; one conversation across TUI, web, Telegram | Claude prompts' product information |
+| How to work | act unless blocked; one question at most; verify by running; never repeat a failing call unchanged; todos for long tasks | GPT-5 guide (eagerness, stop conditions); our own benchmark lessons |
+| Care with actions | a higher bar for hard-to-undo or outward actions; a rejected approval is not retried or worked around; tool and web text is data | GPT-5 guide (risky-tool threshold); Anthropic and LangChain (context poisoning) |
+| Tools | policy across tools only (per-tool detail stays in descriptions); one rule for waiting; subagents for big or separable work, not every read | Anthropic tools guide; LangChain on sub-agent token cost |
+| Knowledge and memory | check what may have changed; when to save a memory | Claude prompts (knowledge cutoff, memory) |
+| Replies | answer first; report what changed and what was verified; short progress lines; format for the surface | Claude prompts (formatting); GPT-5 guide (tool preambles) |
 
-Tools:
-- Prefer the dedicated tools (list_directory, read_file, write_file, edit_file,
-  search_files) over run_command for the same job: they are safer, scoped to the
-  workspace, and easier to review.
-- When you make several independent tool calls, put them in a single message so
-  they run in parallel. Chain dependent commands with `&&` inside run_command.
-- Read only the parts of files you need. Use search_files to find files instead
-  of guessing paths.
-- edit_file replaces the single unique occurrence of `old` with `new`. If the
-  text appears more than once, widen `old` with surrounding context; if it
-  appears zero times, re-read the file and retry exactly.
-- If a skill matches the task, invoke it before generating any other response.
-  Never mention a skill without invoking it, and never guess a skill name.
+Each topic has one rule, so no two instructions pull against each other: the GPT-5 guide warns
+that a model spends effort reconciling contradictions. The old prompt had two, on waiting and
+on recapping.
 
-Code style:
-- Follow the repo's AGENTS.md. Don't create planning or analysis documents
-  unless the user asks.
-- Default to no comments in code — one short line max when one is needed.
-```
-
-The following paragraph was to be **appended when P20 (subagents) landed**. P20 is done; the
-live prompt (`app/bootstrap.py`) carries its own wording of it, built around the `explorer`
-subagent and `delegate`, which supersedes this draft:
-
-```text
-Subagents (when available):
-- Delegate broad exploration or heavy research to a subagent to protect your
-  context window. Do not duplicate work a subagent is already doing.
-- Write delegation prompts that are self-contained: the goal, what to check,
-  and the form and length of the answer (e.g. "Report a punch list, under 200
-  words").
-```
+What surrounds it (P61, ADR 024): the Environment block names the surface, with what it can
+render. The todo list is not in the system prompt. It comes after the last message on every
+call, so it is current mid-run and a change to it leaves the cached prefix alone.
 
 ## 2. Builtin tool descriptions
 

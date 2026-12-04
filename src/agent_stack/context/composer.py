@@ -29,7 +29,19 @@ __all__ = ["SystemPromptComposer"]
 _INSTRUCTIONS_HEADER = "# Project instructions (AGENTS.md)"
 _SKILLS_HEADER = "# Available skills"
 _SKILLS_FOOTER = "Use the load_skill tool to read a skill's instructions before using it."
-_TODOS_HEADER = "# Your todo list (kept current; tick items off with todo_complete)"
+_TODOS_HEADER = (
+    "[Your todo list, kept current by the runtime; not a message from the user. "
+    "Tick items off with todo_complete.]"
+)
+#: How each gateway shows a reply (P61): the model formats for where it will be read.
+SURFACES = {
+    "tui": "a terminal UI. Markdown renders (headings, lists, code blocks, tables); keep lines "
+    "short.",
+    "web": "a web chat. Markdown renders, including tables and code blocks.",
+    "telegram": "Telegram on a phone. Bold, italics, inline code, code blocks and links render; "
+    "tables and headings do not, so use short paragraphs and simple lists. Keep replies short.",
+    "cli": "a plain terminal (one-shot). Markdown shows as raw text, so keep formatting light.",
+}
 _MEMORY_HEADER = "# Memory"
 _ENV_HEADER = "# Environment (your file tools and run_command work in this folder)"
 _MEMORY_FOOTER = "Use the read_memory_topic tool to read a topic's notes before relying on it."
@@ -59,10 +71,6 @@ class SystemPromptComposer:
         """Ordered resident parts: base prompt, instructions, skills metadata, memory index."""
         parts: list[str] = [base_prompt]
 
-        todo_block = await self._todo_block()
-        if todo_block:
-            parts.append(todo_block)  # right after the base prompt: small, and never cleared
-
         files = await self._instructions.load(self._workspace_root)
         rules = self._rules.always() if self._rules is not None else []
         if files or rules:
@@ -76,16 +84,19 @@ class SystemPromptComposer:
         if index:
             parts.append(_memory_block(index))
 
-        # last, and only the date changes (daily), so the cached prefix holds; after a
-        # compaction the model still knows where the work is instead of guessing a path
+        # last, and only the date (daily) and the surface (when the chat changes gateway) change,
+        # so the cached prefix holds; after a compaction the model still knows where the work is
+        context = current_run_context()
+        surface = SURFACES.get(context.surface if context else "", "")
         parts.append(
             f"{_ENV_HEADER}\n\nWorkspace: {self._workspace_root}\nToday: {date.today().isoformat()}"
-            f"\nPlatform: {platform_line()}"
+            f"\nPlatform: {platform_line()}" + (f"\nSurface: {surface}" if surface else "")
         )
         return tuple(parts)
 
-    async def _todo_block(self) -> str | None:
-        """The session's todo list, shown on every call so clearing old messages cannot lose it."""
+    async def tail(self) -> str | None:
+        """The session's todo list, after the last message on every call (P61): current
+        mid-run, and a change to it no longer invalidates the cached conversation."""
         context = current_run_context()
         if self._todos is None or context is None:
             return None
