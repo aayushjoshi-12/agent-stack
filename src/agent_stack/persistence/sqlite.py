@@ -669,6 +669,8 @@ def _owner_alive(metadata_json: str | None) -> bool:
         return False
     if pid <= 0:
         return False
+    if os.name == "nt":  # os.kill(pid, 0) would end the process there, not probe it
+        return _windows_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -703,3 +705,18 @@ def _row_to_checkpoint(row: sqlite3.Row) -> Checkpoint:
         status=CheckpointStatus(str(row["status"])),
         created_at=str(row["created_at"]),
     )
+
+
+def _windows_pid_alive(pid: int) -> bool:
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined,unused-ignore]
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    code = ctypes.c_ulong()
+    try:
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+    finally:
+        kernel32.CloseHandle(handle)
+    return bool(ok) and code.value == 259  # STILL_ACTIVE

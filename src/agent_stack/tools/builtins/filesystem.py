@@ -125,7 +125,9 @@ def _write_file(policy: WorkspacePolicy, path: str, content: str) -> str:
 
     target = policy.resolve(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+    if "\r\n" not in content and target.is_file() and b"\r\n" in target.read_bytes()[:65536]:
+        content = content.replace("\n", "\r\n")  # rewriting a CRLF file keeps its line endings
+    target.write_text(content, encoding="utf-8", newline="")  # exactly these bytes, any OS
     return f"Wrote {_render_size(len(data))} to {policy.relative(target)}"
 
 
@@ -137,7 +139,9 @@ def _edit_file(policy: WorkspacePolicy, path: str, old: str, new: str) -> str:
     if not target.is_file():
         raise ToolError(f"Not a file: {path}")
 
-    content = target.read_text(encoding="utf-8", errors="replace")
+    content = target.read_bytes().decode("utf-8", errors="replace")  # line endings as they are
+    if "\r\n" in content and "\r\n" not in old:  # read_file shows CRLF files with \n
+        old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
     matches = content.count(old)
     relative = policy.relative(target)
     if matches == 0:
@@ -147,7 +151,7 @@ def _edit_file(policy: WorkspacePolicy, path: str, old: str, new: str) -> str:
             f"Text to replace appears {matches} times in {relative}; it must be unique."
         )
 
-    target.write_text(content.replace(old, new), encoding="utf-8")
+    target.write_text(content.replace(old, new), encoding="utf-8", newline="")
     return f"Edited {relative} (replaced 1 occurrence)"
 
 

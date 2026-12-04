@@ -247,7 +247,7 @@ def _plan(
         except WorkspaceEscapeError:
             conflicts.append(path)
             continue
-        actual = file.read_text(encoding="utf-8", errors="replace") if file.is_file() else None
+        actual = file.read_bytes().decode("utf-8", errors="replace") if file.is_file() else None
         if actual != expected and not force:
             conflicts.append(path)
             continue
@@ -370,7 +370,7 @@ class Timeline:
                 result.moved.append(FileMove(path, "deleted"))
                 continue
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(desired, encoding="utf-8")
+            file.write_text(desired, encoding="utf-8", newline="")
             result.moved.append(FileMove(path, "wrote"))
             await app.change_store.record(
                 session_id=current, run_id="rewind", path=path, before=actual, after=desired
@@ -502,7 +502,7 @@ class Timeline:
             else:
                 if not dry_run:
                     file.parent.mkdir(parents=True, exist_ok=True)
-                    file.write_text(desired, encoding="utf-8")
+                    file.write_text(desired, encoding="utf-8", newline="")
                 result.moved.append(FileMove(path, "wrote"))
         if not dry_run and (force or not result.conflicts):  # forced: only outside paths differ
             await app.change_store.set_folder_state(to_session)

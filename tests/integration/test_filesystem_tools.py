@@ -229,3 +229,17 @@ def test_the_explorer_gets_grep_and_it_needs_no_approval() -> None:
 
     assert "grep_files" in _READ_ONLY_TOOLS
     assert "grep_files" not in AppConfig().approval_tools  # read-only: never gated
+
+
+async def test_line_endings_survive_edits_and_rewrites(tmp_workspace: Path) -> None:
+    tools = _tools(tmp_workspace)
+    (tmp_workspace / "win.txt").write_bytes(b"one\r\ntwo\r\nthree\r\n")
+    (tmp_workspace / "unix.txt").write_bytes(b"one\ntwo\n")
+
+    await tools["edit_file"].ainvoke({"path": "win.txt", "old": "one\ntwo", "new": "1\n2"})
+    await tools["edit_file"].ainvoke({"path": "unix.txt", "old": "two", "new": "2"})
+    assert (tmp_workspace / "win.txt").read_bytes() == b"1\r\n2\r\nthree\r\n"
+    assert (tmp_workspace / "unix.txt").read_bytes() == b"one\n2\n"  # never \r\n, on any OS
+
+    await tools["write_file"].ainvoke({"path": "win.txt", "content": "a\nb\n"})
+    assert (tmp_workspace / "win.txt").read_bytes() == b"a\r\nb\r\n"

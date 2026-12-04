@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -135,9 +136,20 @@ def _build_argv(command: str | Sequence[str], shell: bool) -> list[str]:
     if shell:
         script = command if isinstance(command, str) else " ".join(command)
         return [*shell_command(), script]
-    if not isinstance(command, str):
-        return list(command)
-    return shlex.split(command, posix=not _WINDOWS)
+    argv = list(command) if not isinstance(command, str) else _split(command)
+    if _WINDOWS and argv:  # CreateProcess only adds .exe: find npm.cmd, gradlew.bat via PATHEXT
+        argv[0] = shutil.which(argv[0]) or argv[0]
+    return argv
+
+
+def _split(command: str) -> list[str]:
+    if not _WINDOWS:
+        return shlex.split(command)
+    # Windows: backslashes are path separators, not escapes; drop the quotes that grouped a word
+    return [
+        t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in "\"'" else t
+        for t in shlex.split(command, posix=False)
+    ]
 
 
 def needs_shell(command: str) -> bool:
@@ -314,7 +326,16 @@ _SAFE_PREFIXES = (
     "/opt", "/tmp", "/var/tmp", "/private/tmp", "/private/var/folders", "/var/folders",
     "/System", "/Library", "/Applications", "/nix",
 )  # fmt: skip
-_PATH_TOKEN_RE = re.compile(r"""(?<![\w.$:/-])(~[\w-]*/?[^\s'";|&<>()`]*|/[^\s'";|&<>()`]*)""")
+_PATH_TOKEN_RE = re.compile(
+    r"""(?<![\w.$:/\\-])(~[\w-]*[/\\]?[^\s'";|&<>()`]*|/[^\s'";|&<>()`]*"""
+    r"""|[A-Za-z]:[\\/][^\s'";|&<>()`]*)"""  # and Windows drive paths, C:\Users\x or C:/x
+)
+#: Windows system folders a command may read (cmd.exe, PowerShell, compilers).
+_SAFE_WINDOWS = tuple(
+    Path(p)
+    for p in (os.environ.get("SYSTEMROOT", r"C:\Windows"), os.environ.get("PROGRAMFILES", ""))
+    if p and os.name == "nt"
+)
 
 
 def outside_paths(command: str, root: Path) -> list[str]:
@@ -330,8 +351,10 @@ def outside_paths(command: str, root: Path) -> list[str]:
             found.append(token)
             continue
         text = str(path)
-        if path.is_relative_to(root) or any(
-            text == p or text.startswith(p + "/") for p in _SAFE_PREFIXES
+        if (
+            path.is_relative_to(root)
+            or any(text == p or text.startswith(p + "/") for p in _SAFE_PREFIXES)
+            or any(path.is_relative_to(p) for p in (*_SAFE_WINDOWS, Path(tempfile.gettempdir())))
         ):
             continue
         found.append(token)

@@ -55,3 +55,18 @@ def test_the_shell_is_found_on_path_and_named_in_the_platform_line(
     monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
     assert terminal.platform_line().startswith("Android (Termux)")
     assert f"`{sh} -c <script>`" in terminal.platform_line()
+
+
+def test_windows_drive_paths_count_as_outside(tmp_path: Path) -> None:
+    assert outside_paths(r"type C:\Users\someone\.ssh\id_rsa", tmp_path)
+    assert outside_paths("del D:/backups/all.zip", tmp_path)
+    assert not outside_paths("echo a:b", tmp_path)  # not a path
+
+
+def test_windows_splitting_keeps_backslashes_and_drops_grouping_quotes(monkeypatch) -> None:
+    from agent_stack.tools.builtins import terminal
+
+    monkeypatch.setattr(terminal, "_WINDOWS", True)
+    monkeypatch.setattr(terminal.shutil, "which", lambda name: rf"C:\nodejs\{name}.cmd")
+    argv = terminal._build_argv(r'npm run x -- C:\work\a.txt "two words"', shell=False)
+    assert argv == [r"C:\nodejs\npm.cmd", "run", "x", "--", r"C:\work\a.txt", "two words"]

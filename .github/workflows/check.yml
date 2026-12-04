@@ -27,6 +27,19 @@ jobs:
       - run: npm run build
         working-directory: web
 
+  windows:
+    # The Python suite on Windows (cmd.exe shell, taskkill, CRLF, drive paths). Not blocking
+    # until it has gone green once: it has only been reasoned about, never run there.
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - run: uv run pytest -q tests -m "not llm"
+
   visual:
     # web screenshots against the -linux.png baselines, in the pinned Playwright image
     # (web/visual/Dockerfile), the same way web/visual/linux.sh runs them on a Mac

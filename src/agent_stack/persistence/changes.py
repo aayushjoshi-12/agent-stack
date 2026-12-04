@@ -79,9 +79,9 @@ class LocalChangeStore:
 
         def write() -> None:
             directory.mkdir(parents=True, exist_ok=True)
-            (directory / after_ref).write_text(after, encoding="utf-8")
+            (directory / after_ref).write_text(after, encoding="utf-8", newline="")
             if before_ref is not None and before is not None:
-                (directory / before_ref).write_text(before, encoding="utf-8")
+                (directory / before_ref).write_text(before, encoding="utf-8", newline="")
 
         await asyncio.to_thread(write)  # snapshots first: a row never points at a missing file
         await self._db.execute(
@@ -138,13 +138,15 @@ class LocalChangeStore:
                 before = (
                     None
                     if first["before_ref"] is None
-                    else (
-                        snapshot_dir(self._root, str(first["session_id"])) / first["before_ref"]
-                    ).read_text(encoding="utf-8")
+                    else (snapshot_dir(self._root, str(first["session_id"])) / first["before_ref"])
+                    .read_bytes()
+                    .decode("utf-8")
                 )
                 after = (
-                    snapshot_dir(self._root, str(last["session_id"])) / last["after_ref"]
-                ).read_text(encoding="utf-8")
+                    (snapshot_dir(self._root, str(last["session_id"])) / last["after_ref"])
+                    .read_bytes()
+                    .decode("utf-8")
+                )
             except OSError:
                 return None  # a snapshot was removed by hand
             return before, after
@@ -185,9 +187,9 @@ class LocalChangeStore:
                     before = (
                         None
                         if row["before_ref"] is None
-                        else (directory / row["before_ref"]).read_text(encoding="utf-8")
+                        else (directory / row["before_ref"]).read_bytes().decode("utf-8")
                     )
-                    after = (directory / row["after_ref"]).read_text(encoding="utf-8")
+                    after = (directory / row["after_ref"]).read_bytes().decode("utf-8")
                 except OSError:
                     continue  # a snapshot was removed by hand: that edit cannot be replayed
                 found.append(
