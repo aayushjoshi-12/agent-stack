@@ -130,7 +130,7 @@ async def test_command_output_events_are_bounded(tmp_workspace: Path) -> None:
     result = await run_command(
         ["/bin/sh", "-c", "yes aaa | head -c 100000"],
         cwd=tmp_workspace,
-        max_stdout_bytes=cap,
+        max_bytes=cap,
         on_output=on_output,
     )
 

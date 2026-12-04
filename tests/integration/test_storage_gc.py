@@ -112,8 +112,8 @@ async def test_deleting_a_chat_removes_its_subagent_sessions_but_not_its_branch(
 
 
 async def test_delete_then_gc_leaves_no_orphan_files_or_rows(world: World) -> None:
-    keep = await world.artifacts.put_text(text="x" * 10, name="out.txt")
-    drop = await world.artifacts.put_text(text="y" * 10, name="out.txt")
+    keep = await world.artifacts.put(data=b"x" * 10, name="out.txt")
+    drop = await world.artifacts.put(data=b"y" * 10, name="out.txt")
     await world.chat("kept", artifact=keep.id)
     await world.chat("doomed", artifact=drop.id)
     await world.changes.record(session_id="kept", run_id="r", path="a.txt", before=None, after="1")
@@ -168,7 +168,7 @@ async def test_gc_removes_orphan_rows_and_dead_subagents_and_keeps_unindexed_fol
 
 
 async def test_gc_keeps_anything_touched_within_the_grace_period(world: World) -> None:
-    fresh = await world.artifacts.put_text(text="z", name="new.txt")
+    fresh = await world.artifacts.put(data=b"z", name="new.txt")
     await world.log.append(
         [AgentEvent.create(EventType.RUN_STARTED, run_id="r1", session_id="live", sequence=1)]
     )

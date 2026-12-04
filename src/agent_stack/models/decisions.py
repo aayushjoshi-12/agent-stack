@@ -33,10 +33,9 @@ class Choice:
 class DecisionModel:
     """A decision model on OpenRouter, asked one ``choice`` question per call."""
 
-    def __init__(self, model: str, api_key: str, *, timeout: float = 20.0) -> None:
+    def __init__(self, model: str, api_key: str) -> None:
         self.model = model
         self._headers = {"Authorization": f"Bearer {api_key}"}
-        self._timeout = timeout
 
     async def choose(self, state: str, instructions: str, options: Mapping[str, str]) -> Choice:
         """Pick one of ``options`` (key to description) for ``state``.
@@ -51,7 +50,7 @@ class DecisionModel:
                 "pick": {"type": "choice", "instructions": instructions, "criteria": dict(options)}
             },
         }
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.post(_ENDPOINT, headers=self._headers, json=body)
         response.raise_for_status()
         data = response.json()

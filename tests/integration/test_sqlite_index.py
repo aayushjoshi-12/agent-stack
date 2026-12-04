@@ -18,7 +18,6 @@ from agent_stack.core.session import Session
 from agent_stack.persistence.conversation import FileConversationStore
 from agent_stack.persistence.sqlite import (
     SqliteDatabase,
-    SqliteIndex,
     SqliteRunStore,
     SqliteSessionStore,
 )
@@ -264,8 +263,10 @@ async def test_sqlite_session_store_delete_cleans_rows_and_files(
     store = SqliteSessionStore(db, conversation)
     await store.save(Session(id="s1", owner_id="u1", agent_name="assistant"))
     await store.append_messages("s1", [HumanMessage(content="hi")])
-    index = SqliteIndex(db)
-    await index.record_message(session_id="s1", run_id="r1", seq=1, kind="human", jsonl_offset=0)
+    await db.execute(
+        "INSERT INTO message_index (session_id, run_id, seq, kind, jsonl_offset, created_at)"
+        " VALUES ('s1', 'r1', 1, 'human', 0, 'now')"
+    )
 
     await store.delete("s1")
 
@@ -276,40 +277,6 @@ async def test_sqlite_session_store_delete_cleans_rows_and_files(
     remaining_messages = await db.query("SELECT COUNT(*) AS n FROM message_index")
     assert remaining_sessions[0]["n"] == 0
     assert remaining_messages[0]["n"] == 0
-
-
-@pytest.mark.integration
-async def test_sqlite_index_records_and_reads_message_rows(db: SqliteDatabase) -> None:
-    index = SqliteIndex(db)
-    await index.record_message(session_id="s1", run_id="r1", seq=1, kind="human", jsonl_offset=0)
-    await index.record_message(session_id="s1", run_id="r1", seq=2, kind="ai", jsonl_offset=89)
-    await index.record_message(session_id="s2", run_id="r9", seq=1, kind="tool", jsonl_offset=12)
-
-    for_session = await index.list_messages("s1")
-
-    assert [(entry.seq, entry.kind) for entry in for_session] == [(1, "human"), (2, "ai")]
-    assert for_session[1].jsonl_offset == 89
-    assert all(entry.session_id == "s1" for entry in for_session)
-
-
-@pytest.mark.integration
-async def test_sqlite_index_records_and_reads_artifact_rows(db: SqliteDatabase) -> None:
-    index = SqliteIndex(db)
-    await index.record_artifact(
-        session_id="s1",
-        run_id="r1",
-        name="patch.diff",
-        rel_path="s1/artifacts/a1__patch.diff",
-        mime_type="text/x-diff",
-        size_bytes=2048,
-    )
-
-    artifacts = await index.list_artifacts("s1")
-
-    assert len(artifacts) == 1
-    assert artifacts[0].name == "patch.diff"
-    assert artifacts[0].size_bytes == 2048
-    assert artifacts[0].rel_path == "s1/artifacts/a1__patch.diff"
 
 
 @pytest.mark.integration

@@ -176,7 +176,7 @@ def screenshot_tools(
             finally:
                 await browser.close()
 
-        ref = await artifacts.put(data=png, name="screenshot.png", mime_type="image/png")
+        ref = await artifacts.put(data=png, name="screenshot.png")
         status = response.status if response is not None else "unknown"
         lines = [
             _UNTRUSTED,

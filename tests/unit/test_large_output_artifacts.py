@@ -26,8 +26,8 @@ class Emit:
         return self._text
 
 
-async def _run(text: str, store: Any, **kwargs: Any) -> str:
-    executor = ToolExecutor(ToolRegistry([Emit(text)]), artifacts=store, **kwargs)  # type: ignore[list-item]
+async def _run(text: str, store: Any) -> str:
+    executor = ToolExecutor(ToolRegistry([Emit(text)]), artifacts=store)  # type: ignore[list-item]
     result = await executor.execute_one({"name": "emit", "args": {}, "id": "c1"})
     return str(result.message.content)
 
@@ -45,10 +45,7 @@ async def test_large_output_becomes_artifact_and_short_message(tmp_path: Path) -
     assert len(message.encode()) < 6_000  # a short message, not the whole output
     assert message.startswith("line 0\nline 1\n")  # with a preview of the beginning
     assert "artifact://" in message and "read_artifact" in message
-    ref = ArtifactRef(
-        id=_artifact_id(message), name="x", mime_type="text/plain", size_bytes=0, uri=""
-    )
-    assert (await store.get(ref)).decode() == big  # and the full output is intact
+    assert (await store.get(_artifact_id(message))).decode() == big  # and the full output is intact
 
 
 async def test_small_output_is_untouched_and_nothing_is_stored(tmp_path: Path) -> None:
@@ -66,10 +63,7 @@ async def test_the_stored_artifact_never_contains_a_secret(
 
     message = await _run("pw zebra-quartz-9921! " + "filler " * 10_000, store)
 
-    ref = ArtifactRef(
-        id=_artifact_id(message), name="x", mime_type="text/plain", size_bytes=0, uri=""
-    )
-    assert b"zebra-quartz" not in await store.get(ref)
+    assert b"zebra-quartz" not in await store.get(_artifact_id(message))
     assert "zebra-quartz" not in message
 
 

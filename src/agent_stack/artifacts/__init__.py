@@ -6,13 +6,7 @@ Artifacts are addressed by an opaque id and surfaced to callers as an
 
 from __future__ import annotations
 
-from agent_stack.artifacts.base import DEFAULT_MIME, ArtifactRef, ArtifactStore, guess_mime_type
+from agent_stack.artifacts.base import ArtifactRef, ArtifactStore
 from agent_stack.artifacts.local import LocalArtifactStore
 
-__all__ = [
-    "DEFAULT_MIME",
-    "ArtifactRef",
-    "ArtifactStore",
-    "LocalArtifactStore",
-    "guess_mime_type",
-]
+__all__ = ["ArtifactRef", "ArtifactStore", "LocalArtifactStore"]

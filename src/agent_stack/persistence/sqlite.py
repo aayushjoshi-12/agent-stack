@@ -1,8 +1,7 @@
 """SQLite-backed stores.
 
-SQLite holds session metadata, run lifecycle and lightweight index rows (message
-*pointers* and artifact metadata). It never holds message content or artifact bytes — those
-live in the per-session transcript files. The connection is wrapped with
+SQLite holds session metadata, run lifecycle and lightweight index rows. It never holds
+message content or artifact bytes — those live in the per-session transcript files. The connection is wrapped with
 ``asyncio.to_thread`` so store methods are awaitable without pulling in an async driver.
 """
 
@@ -15,7 +14,6 @@ import re
 import sqlite3
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
@@ -68,33 +66,6 @@ def _branch_title(title: str | None) -> str:
 
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat()
-
-
-@dataclass(frozen=True)
-class MessageIndexEntry:
-    """A pointer into ``transcript.jsonl`` (metadata only, no content)."""
-
-    id: int
-    session_id: str
-    run_id: str | None
-    seq: int
-    kind: str
-    jsonl_offset: int
-    created_at: str
-
-
-@dataclass(frozen=True)
-class ArtifactIndexEntry:
-    """Metadata about an artifact file, keyed by its relative path."""
-
-    id: int
-    session_id: str
-    run_id: str | None
-    name: str
-    rel_path: str
-    mime_type: str | None
-    size_bytes: int
-    created_at: str
 
 
 class SqliteDatabase:
@@ -287,97 +258,6 @@ class SqliteCheckpointStore:
             (run_id,),
         )
         return {str(row["tool_call_id"]) for row in rows}
-
-
-class SqliteIndex:
-    """Read/write the ``message_index`` and ``artifacts_index`` tables (metadata only)."""
-
-    def __init__(self, db: SqliteDatabase) -> None:
-        self._db = db
-
-    async def record_message(
-        self,
-        *,
-        session_id: str,
-        run_id: str | None,
-        seq: int,
-        kind: str,
-        jsonl_offset: int,
-        created_at: str | None = None,
-    ) -> None:
-        await self._db.execute(
-            """
-            INSERT INTO message_index
-                (session_id, run_id, seq, kind, jsonl_offset, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (session_id, run_id, seq, kind, jsonl_offset, created_at or _now_iso()),
-        )
-
-    async def list_messages(self, session_id: str) -> list[MessageIndexEntry]:
-        rows = await self._db.query(
-            "SELECT * FROM message_index WHERE session_id = ? ORDER BY seq",
-            (session_id,),
-        )
-        return [
-            MessageIndexEntry(
-                id=int(row["id"]),
-                session_id=str(row["session_id"]),
-                run_id=row["run_id"],
-                seq=int(row["seq"]),
-                kind=str(row["kind"]),
-                jsonl_offset=int(row["jsonl_offset"]),
-                created_at=str(row["created_at"]),
-            )
-            for row in rows
-        ]
-
-    async def record_artifact(
-        self,
-        *,
-        session_id: str,
-        run_id: str | None,
-        name: str,
-        rel_path: str,
-        mime_type: str | None,
-        size_bytes: int,
-        created_at: str | None = None,
-    ) -> None:
-        await self._db.execute(
-            """
-            INSERT INTO artifacts_index
-                (session_id, run_id, name, rel_path, mime_type, size_bytes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                session_id,
-                run_id,
-                name,
-                rel_path,
-                mime_type,
-                size_bytes,
-                created_at or _now_iso(),
-            ),
-        )
-
-    async def list_artifacts(self, session_id: str) -> list[ArtifactIndexEntry]:
-        rows = await self._db.query(
-            "SELECT * FROM artifacts_index WHERE session_id = ? ORDER BY id",
-            (session_id,),
-        )
-        return [
-            ArtifactIndexEntry(
-                id=int(row["id"]),
-                session_id=str(row["session_id"]),
-                run_id=row["run_id"],
-                name=str(row["name"]),
-                rel_path=str(row["rel_path"]),
-                mime_type=row["mime_type"],
-                size_bytes=int(row["size_bytes"]),
-                created_at=str(row["created_at"]),
-            )
-            for row in rows
-        ]
 
 
 class ConversationBackend(ConversationStore, SessionStore, Protocol):

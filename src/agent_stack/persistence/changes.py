@@ -111,6 +111,12 @@ class LocalChangeStore:
         )
         return cte, where, [*seed_params, *where_params]
 
+    def _snapshot(self, session_id: object, ref: str | None) -> str | None:
+        """The text of one snapshot file (``None`` for no ref); ``OSError`` if it is gone."""
+        if ref is None:
+            return None
+        return (snapshot_dir(self._root, str(session_id)) / ref).read_bytes().decode("utf-8")
+
     async def paths(self, session_id: str, run_id: str | None = None) -> list[str]:
         cte, where, params = self._scope(session_id, run_id)
         rows = await self._db.query(
@@ -135,18 +141,8 @@ class LocalChangeStore:
 
         def read() -> tuple[str | None, str] | None:
             try:
-                before = (
-                    None
-                    if first["before_ref"] is None
-                    else (snapshot_dir(self._root, str(first["session_id"])) / first["before_ref"])
-                    .read_bytes()
-                    .decode("utf-8")
-                )
-                after = (
-                    (snapshot_dir(self._root, str(last["session_id"])) / last["after_ref"])
-                    .read_bytes()
-                    .decode("utf-8")
-                )
+                before = self._snapshot(first["session_id"], first["before_ref"])
+                after = self._snapshot(last["session_id"], last["after_ref"]) or ""
             except OSError:
                 return None  # a snapshot was removed by hand
             return before, after
@@ -182,14 +178,9 @@ class LocalChangeStore:
         def read() -> list[ChangeEntry]:
             found: list[ChangeEntry] = []
             for row in rows:
-                directory = snapshot_dir(self._root, str(row["session_id"]))
                 try:
-                    before = (
-                        None
-                        if row["before_ref"] is None
-                        else (directory / row["before_ref"]).read_bytes().decode("utf-8")
-                    )
-                    after = (directory / row["after_ref"]).read_bytes().decode("utf-8")
+                    before = self._snapshot(row["session_id"], row["before_ref"])
+                    after = self._snapshot(row["session_id"], row["after_ref"]) or ""
                 except OSError:
                     continue  # a snapshot was removed by hand: that edit cannot be replayed
                 found.append(

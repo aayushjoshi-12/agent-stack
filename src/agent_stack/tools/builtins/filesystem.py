@@ -63,10 +63,6 @@ _SKIP_DIRS = frozenset(
 )
 
 
-def _render_size(num_bytes: int) -> str:
-    return f"{num_bytes} bytes"
-
-
 def _list_directory(policy: WorkspacePolicy, path: str) -> str:
     target = policy.resolve(path)
     if not target.exists():
@@ -84,7 +80,7 @@ def _list_directory(policy: WorkspacePolicy, path: str) -> str:
         if entry.is_dir():
             lines.append(f"{name}/")
         else:
-            lines.append(f"{name} ({_render_size(entry.stat().st_size)})")
+            lines.append(f"{name} ({entry.stat().st_size} bytes)")
     return "\n".join(lines)
 
 
@@ -96,7 +92,7 @@ def _read_file(policy: WorkspacePolicy, path: str) -> str:
     size = target.stat().st_size
     if size > MAX_FILE_BYTES:
         raise ToolError(
-            f"File too large to read ({_render_size(size)} > {_render_size(MAX_FILE_BYTES)}): "
+            f"File too large to read ({size} bytes > {MAX_FILE_BYTES} bytes): "
             f"{path}. Read a smaller slice or search instead."
         )
 
@@ -111,7 +107,7 @@ def _read_image(policy: WorkspacePolicy, path: str) -> list[dict[str, Any]]:
         image = load_image(target)
     except ValueError as exc:
         raise ToolError(str(exc)) from None
-    note = f"Image file {policy.relative(target)} ({_render_size(len(image.data))})"
+    note = f"Image file {policy.relative(target)} ({len(image.data)} bytes)"
     return [image_block(image.data, image.mime), {"type": "text", "text": note}]
 
 
@@ -119,8 +115,7 @@ def _write_file(policy: WorkspacePolicy, path: str, content: str) -> str:
     data = content.encode("utf-8")
     if len(data) > MAX_FILE_BYTES:
         raise ToolError(
-            f"Content too large to write ({_render_size(len(data))} > "
-            f"{_render_size(MAX_FILE_BYTES)}): {path}"
+            f"Content too large to write ({len(data)} bytes > {MAX_FILE_BYTES} bytes): {path}"
         )
 
     target = policy.resolve(path)
@@ -128,7 +123,7 @@ def _write_file(policy: WorkspacePolicy, path: str, content: str) -> str:
     if "\r\n" not in content and target.is_file() and b"\r\n" in target.read_bytes()[:65536]:
         content = content.replace("\n", "\r\n")  # rewriting a CRLF file keeps its line endings
     target.write_text(content, encoding="utf-8", newline="")  # exactly these bytes, any OS
-    return f"Wrote {_render_size(len(data))} to {policy.relative(target)}"
+    return f"Wrote {len(data)} bytes to {policy.relative(target)}"
 
 
 def _edit_file(policy: WorkspacePolicy, path: str, old: str, new: str) -> str:

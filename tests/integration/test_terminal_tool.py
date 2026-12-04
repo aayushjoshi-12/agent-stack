@@ -7,11 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from agent_stack.core.errors import CommandTimeoutError
+from agent_stack.core.context import TRUNCATION_MARKER
 from agent_stack.core.workspace import WorkspacePolicy
 from agent_stack.tools.builtins.terminal import (
     MAX_STREAM_BYTES,
-    TRUNCATION_MARKER,
     run_command,
     run_command_tool,
 )
@@ -49,11 +48,6 @@ async def test_command_timeout(tmp_workspace: Path) -> None:
     elapsed = time.perf_counter() - start
     assert result.timed_out is True
     assert elapsed < 2.0
-
-
-async def test_command_timeout_error_path(tmp_workspace: Path) -> None:
-    with pytest.raises(CommandTimeoutError):
-        await run_command(["sleep", "5"], cwd=tmp_workspace, timeout=0.3, raise_on_timeout=True)
 
 
 async def test_command_exit_code(tmp_workspace: Path) -> None:

@@ -72,10 +72,9 @@ def _body(text: str) -> str:
 class MemoryIndex:
     """The ``MEMORY.md`` index plus on-demand topic reads and writes for one workspace."""
 
-    def __init__(self, workspace: Path, *, max_index_bytes: int = MAX_INDEX_BYTES) -> None:
+    def __init__(self, workspace: Path) -> None:
         self._workspace = Path(workspace).expanduser().resolve()
         self._root = self._resolve_root()
-        self._max_index_bytes = max_index_bytes
 
     @property
     def root(self) -> Path:
@@ -100,8 +99,8 @@ class MemoryIndex:
             raw = path.read_bytes()
         except OSError:
             return ""
-        if len(raw) > self._max_index_bytes:
-            return truncate_bytes(raw, self._max_index_bytes)
+        if len(raw) > MAX_INDEX_BYTES:
+            return truncate_bytes(raw, MAX_INDEX_BYTES)
         return raw.decode("utf-8", errors="replace").strip()
 
     def read_topic(self, name: str) -> str:

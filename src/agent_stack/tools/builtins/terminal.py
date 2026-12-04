@@ -29,13 +29,11 @@ from typing import Any
 from langchain_core.tools import BaseTool, tool
 
 from agent_stack.core.context import TRUNCATION_MARKER
-from agent_stack.core.errors import CommandTimeoutError
 from agent_stack.core.tool_stream import ToolOutputSink, current_tool_output_sink
 from agent_stack.core.workspace import WorkspacePolicy
 
 __all__ = [
     "MAX_STREAM_BYTES",
-    "TRUNCATION_MARKER",
     "CommandResult",
     "run_command",
     "run_command_tool",
@@ -90,11 +88,6 @@ class CommandResult:
     stderr: str
     duration_ms: float
     timed_out: bool
-
-    @property
-    def ok(self) -> bool:
-        """True only when the command finished on its own with exit code 0."""
-        return not self.timed_out and self.exit_code == 0
 
     def render(self) -> str:
         """A concise, model-facing summary of the result."""
@@ -248,20 +241,17 @@ async def run_command(
     cwd: Path,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     shell: bool = False,
-    max_stdout_bytes: int = MAX_STREAM_BYTES,
-    max_stderr_bytes: int = MAX_STREAM_BYTES,
-    raise_on_timeout: bool = False,
+    max_bytes: int = MAX_STREAM_BYTES,
     on_output: ToolOutputSink | None = None,
 ) -> CommandResult:
     """Run ``command`` in ``cwd`` and return a structured :class:`CommandResult`.
 
-    ``shell`` must be set explicitly to run through ``sh -c`` (``cmd.exe /c`` on Windows); by default the argument
-    vector is executed directly. On timeout the whole process group is killed and
-    ``timed_out=True`` is reported — unless ``raise_on_timeout`` is set, in which case a
-    :class:`~agent_stack.core.errors.CommandTimeoutError` is raised after cleanup.
+    ``shell`` must be set explicitly to run through ``sh -c`` (``cmd.exe /c`` on Windows); by
+    default the argument vector is executed directly. On timeout the whole process group is
+    killed and ``timed_out=True`` is reported. Each stream is capped at ``max_bytes``.
 
     When ``on_output`` is given, each stream is read in chunks and every chunk is passed to
-    it as ``(stream, text)`` while the command runs (bounded per stream by the byte caps),
+    it as ``(stream, text)`` while the command runs (bounded per stream by ``max_bytes``),
     so callers can render live output.
     """
     argv = _build_argv(command, shell)
@@ -285,8 +275,8 @@ async def run_command(
         stderr = process.stderr
         assert stdout is not None and stderr is not None
         return await asyncio.gather(
-            _pump(stdout, "stdout", max_stdout_bytes, on_output),
-            _pump(stderr, "stderr", max_stderr_bytes, on_output),
+            _pump(stdout, "stdout", max_bytes, on_output),
+            _pump(stderr, "stderr", max_bytes, on_output),
         )
 
     timed_out = False
@@ -305,19 +295,13 @@ async def run_command(
         await _kill_process_group(process)
         stdout_bytes, stderr_bytes = await read_task
 
-    duration_ms = (time.perf_counter() - start) * 1000.0
-    result = CommandResult(
+    return CommandResult(
         exit_code=process.returncode,
-        stdout=_truncate(stdout_bytes, max_stdout_bytes),
-        stderr=_truncate(stderr_bytes, max_stderr_bytes),
-        duration_ms=duration_ms,
+        stdout=_truncate(stdout_bytes, max_bytes),
+        stderr=_truncate(stderr_bytes, max_bytes),
+        duration_ms=(time.perf_counter() - start) * 1000.0,
         timed_out=timed_out,
     )
-
-    if timed_out and raise_on_timeout:
-        raise CommandTimeoutError(f"Command {argv!r} timed out after {timeout:g}s.")
-
-    return result
 
 
 #: Absolute paths a command may always mention: system binaries/libraries and scratch space.
@@ -347,10 +331,10 @@ def outside_paths(command: str, root: Path) -> list[str]:
     found: list[str] = []
     for token in _PATH_TOKEN_RE.findall(command):
         path = Path(token).expanduser()
-        if token in ("/",) or str(path) == "/":
+        text = str(path)
+        if text == "/":
             found.append(token)
             continue
-        text = str(path)
         if (
             path.is_relative_to(root)
             or any(text == p or text.startswith(p + "/") for p in _SAFE_PREFIXES)

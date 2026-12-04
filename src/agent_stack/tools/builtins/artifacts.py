@@ -6,7 +6,7 @@ import re
 
 from langchain_core.tools import BaseTool, tool
 
-from agent_stack.artifacts.base import ArtifactRef, ArtifactStore
+from agent_stack.artifacts.base import ArtifactStore
 from agent_stack.core.errors import ArtifactError
 
 __all__ = ["artifact_tools"]
@@ -30,15 +30,8 @@ def artifact_tools(store: ArtifactStore) -> tuple[BaseTool, ...]:
         artifact_id = id.removeprefix("artifact://").strip()
         if not _ID.match(artifact_id):
             return f"Error: {id!r} is not a valid artifact id."
-        ref = ArtifactRef(
-            id=artifact_id,
-            name=artifact_id,
-            mime_type="text/plain",
-            size_bytes=0,
-            uri=f"artifact://{artifact_id}",
-        )
         try:
-            data = await store.get(ref)
+            data = await store.get(artifact_id)
         except ArtifactError as exc:
             return f"Error: {exc}"
         start = max(0, offset)

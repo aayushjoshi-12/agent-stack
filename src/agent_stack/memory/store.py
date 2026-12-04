@@ -8,6 +8,7 @@ porter-stemmed, BM25) over keys and values. A *namespace* isolates one owner's f
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime
 from typing import Protocol
 
@@ -99,11 +100,11 @@ class SqliteMemoryStore:
         return await self.recall(namespace, "", limit)
 
 
-def _row_to_item(row: object) -> MemoryItem:
+def _row_to_item(row: sqlite3.Row) -> MemoryItem:
     return MemoryItem(
-        namespace=str(row["namespace"]),  # type: ignore[index]
-        key=str(row["key"]),  # type: ignore[index]
-        value=str(row["value"]),  # type: ignore[index]
-        created_at=str(row["created_at"]),  # type: ignore[index]
-        updated_at=str(row["updated_at"]),  # type: ignore[index]
+        namespace=str(row["namespace"]),
+        key=str(row["key"]),
+        value=str(row["value"]),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
     )

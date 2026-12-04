@@ -10,8 +10,6 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 6
-
 _SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS chat_fts USING fts5(
     session_id UNINDEXED, seq UNINDEXED, said, tool, tokenize = 'porter unicode61'

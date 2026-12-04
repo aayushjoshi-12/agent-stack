@@ -187,13 +187,18 @@ def parse_search_results(html: str, limit: int = 8) -> list[dict[str, str]]:
     return found[:limit]
 
 
+def _clip(text: str, max_chars: int) -> str:
+    """``text`` cut at ``max_chars`` (kept between 500 and 100000), marked when cut."""
+    limit = max(500, min(max_chars, 100_000))
+    return text[:limit] + ("\n\n…[truncated]" if len(text) > limit else "")
+
+
 # ── tools ────────────────────────────────────────────────────────────────────
 def web_tools(
     *,
     mode: str = "reader",
     transport: httpx.AsyncBaseTransport | None = None,
     resolver: Resolver = _resolve,
-    timeout: float = 30.0,
 ) -> tuple[BaseTool, ...]:
     """Build ``web_search`` and ``web_fetch``.
 
@@ -207,7 +212,7 @@ def web_tools(
     def client() -> httpx.AsyncClient:
         return httpx.AsyncClient(
             transport=transport,
-            timeout=timeout,
+            timeout=30.0,
             follow_redirects=False,
             headers={"User-Agent": _USER_AGENT, "Accept-Language": "en"},
         )
@@ -242,11 +247,8 @@ def web_tools(
             return f"Error: the reader could not fetch {url}: {type(exc).__name__}"
         if response.status_code >= 400:
             return f"Error: the reader answered HTTP {response.status_code} for {url}"
-        text = response.text.strip()
-        limit = max(500, min(max_chars, 100_000))
-        cut = len(text) > limit
-        return f"{_UNTRUSTED}\n(fetched through r.jina.ai)\n\n{text[:limit]}" + (
-            "\n\n…[truncated]" if cut else ""
+        return f"{_UNTRUSTED}\n(fetched through r.jina.ai)\n\n" + _clip(
+            response.text.strip(), max_chars
         )
 
     @tool
@@ -275,10 +277,8 @@ def web_tools(
         title = ""
         if "html" in kind:
             title, text = extract_text(text)
-        limit = max(500, min(max_chars, 100_000))
-        cut = len(text) > limit
         head = f"{_UNTRUSTED}\nURL: {final}" + (f"\nTitle: {title}" if title else "")
-        return f"{head}\n\n{text[:limit]}" + ("\n\n…[truncated]" if cut else "")
+        return f"{head}\n\n{_clip(text, max_chars)}"
 
     @tool
     async def web_search(query: str, max_results: int = 6) -> str:

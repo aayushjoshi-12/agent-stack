@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -167,15 +167,3 @@ class EventStoreBus(InMemoryEventBus):
 
     async def _persist(self, event: AgentEvent) -> None:
         await self._log.append([event])
-
-    async def replay(
-        self,
-        *,
-        run_id: str | None = None,
-        session_id: str | None = None,
-        up_to_sequence: int | None = None,
-    ) -> AsyncIterator[AgentEvent]:
-        for event in await self._log.read(
-            run_id=run_id, session_id=session_id, up_to_sequence=up_to_sequence
-        ):
-            yield event

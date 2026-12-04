@@ -205,8 +205,6 @@ class MonitorService:
                         self._note(watch, "stopped: it reached its limit of notes")
                         return
                 await asyncio.sleep(watch.interval)
-        except asyncio.CancelledError:
-            raise
         except Exception:  # pragma: no cover - defensive
             _LOG.exception("monitor %s crashed", watch.id)
             watch.status = "failed"

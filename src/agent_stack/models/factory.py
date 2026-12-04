@@ -12,9 +12,7 @@ from langchain_core.language_models import BaseChatModel
 from agent_stack.core.errors import ConfigurationError
 
 
-def build_model(
-    model: str, *, temperature: float = 0.0, client_retries: bool = True
-) -> BaseChatModel:
+def build_model(model: str, *, client_retries: bool = True) -> BaseChatModel:
     """Build a chat model from a `provider:model` string.
 
     ``client_retries=False`` turns the provider client's own retries off, for the agent runtime,
@@ -24,8 +22,8 @@ def build_model(
     """
     try:
         if client_retries:
-            return init_chat_model(model, temperature=temperature)
-        built = init_chat_model(model, temperature=temperature, max_retries=0)
+            return init_chat_model(model, temperature=0.0)
+        built = init_chat_model(model, temperature=0.0, max_retries=0)
     except Exception as exc:
         raise ConfigurationError(f"Failed to build model {model!r}: {exc}") from exc
     sdk = getattr(getattr(built, "client", None), "sdk_configuration", None)

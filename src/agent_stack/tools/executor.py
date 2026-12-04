@@ -28,7 +28,6 @@ from agent_stack.artifacts.base import ArtifactStore
 from agent_stack.core.context import truncate_bytes
 from agent_stack.core.errors import ToolTimeoutError
 from agent_stack.core.images import content_text, image_count, is_image_block
-from agent_stack.core.run_context import current_run_context
 from agent_stack.core.tool_stream import tool_output_sink
 from agent_stack.observability.redact import env_secrets, redact
 from agent_stack.tools.registry import ToolRegistry
@@ -77,44 +76,34 @@ class ToolExecutor:
         registry: ToolRegistry,
         *,
         timeout_seconds: float | None = None,
-        max_output_bytes: int = MAX_OUTPUT_BYTES,
         artifacts: ArtifactStore | None = None,
-        artifact_threshold: int = ARTIFACT_THRESHOLD,
     ) -> None:
         self.registry = registry
         #: Per-call timeout; ``None`` means a call may run as long as it likes.
         self.timeout_seconds = timeout_seconds
-        self.max_output_bytes = max_output_bytes
         self._artifacts = artifacts
-        self.artifact_threshold = artifact_threshold
         self._secrets = env_secrets()
 
     async def _for_model(self, text: str, tool_name: str) -> str:
         """What the model may see of a tool's result: no known secrets, and short.
 
-        With an artifact store, a result over ``artifact_threshold`` is stored in full (the
+        With an artifact store, a result over ``ARTIFACT_THRESHOLD`` is stored in full (the
         already-redacted text) and the model gets a preview plus ``artifact://<id>``; without
-        one, or if storing fails, it is truncated at ``max_output_bytes``.
+        one, or if storing fails, it is truncated at ``MAX_OUTPUT_BYTES``.
         """
         text = redact(text, self._secrets, pairs=False)
         raw = text.encode("utf-8")
-        if self._artifacts is not None and len(raw) > self.artifact_threshold:
-            context = current_run_context()
+        if self._artifacts is not None and len(raw) > ARTIFACT_THRESHOLD:
             with contextlib.suppress(Exception):  # fall back to plain truncation below
-                ref = await self._artifacts.put(
-                    data=raw,
-                    name=f"{tool_name}-output.txt",
-                    mime_type="text/plain",
-                    session_id=context.session_id if context else None,
-                )
+                ref = await self._artifacts.put(data=raw, name=f"{tool_name}-output.txt")
                 return (
                     f"{truncate_bytes(raw, PREVIEW_BYTES)}\n"
                     f"[output was {len(raw)} bytes; full output stored as {ref.uri}; "
                     "read it in pieces with read_artifact]"
                 )
-        if len(raw) <= self.max_output_bytes:
+        if len(raw) <= MAX_OUTPUT_BYTES:
             return text
-        return truncate_bytes(raw, self.max_output_bytes)
+        return truncate_bytes(raw, MAX_OUTPUT_BYTES)
 
     async def _content_for_model(self, result: Any, tool_name: str) -> str | list[Any]:
         """A result as model content: text via ``_for_model``; images (P44) pass as blocks."""
@@ -151,7 +140,7 @@ class ToolExecutor:
 
         async def sink(stream: str, chunk: str) -> None:
             nonlocal captured_bytes
-            if captured_bytes < self.max_output_bytes:
+            if captured_bytes < MAX_OUTPUT_BYTES:
                 captured.append(chunk)
                 captured_bytes += len(chunk.encode("utf-8"))
             if on_output is not None:
@@ -214,9 +203,6 @@ class ToolExecutor:
         ``on_output`` is forwarded to each call; ``asyncio.gather`` runs each in its own
         task, so the per-call sink stays isolated.
         """
-        if not tool_calls:
-            return []
-
         results = await asyncio.gather(
             *(self.execute_one(tool_call, on_output=on_output) for tool_call in tool_calls)
         )

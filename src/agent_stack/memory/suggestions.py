@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -195,9 +195,7 @@ class MemorySuggester:
             raise ValueError("a memory needs a key and a value")
         await self._memory.remember(namespace, key, value)
         await self._store.decide(row.id, "accepted", key, value)
-        return MemorySuggestion(
-            **{**row.__dict__, "key": key, "value": value, "status": "accepted"}
-        )
+        return replace(row, key=key, value=value, status="accepted")
 
     async def reject(self, namespace: str, suggestion_id: str) -> None:
         row = await self._pending(namespace, suggestion_id)

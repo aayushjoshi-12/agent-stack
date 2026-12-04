@@ -192,6 +192,12 @@ or the request does not obviously call for it.
 When in doubt choose ask. Never choose allow for something you cannot fully understand."""
 
 
+def _resolve(raw: str, root: Path) -> Path:
+    """``raw`` as an absolute, resolved path (relative ones are taken from ``root``)."""
+    path = Path(raw).expanduser()
+    return (path if path.is_absolute() else root / path).resolve()
+
+
 def external_target(tool: str, args: Mapping[str, Any], root: Path) -> str | None:
     """The path a call reaches outside ``root`` with, or ``None`` when it stays inside.
 
@@ -201,25 +207,16 @@ def external_target(tool: str, args: Mapping[str, Any], root: Path) -> str | Non
     anyway.
     """
     if tool in _PATH_TOOLS:
-        raw = str(args.get("path", "."))
-        resolved = Path(raw).expanduser()
-        resolved = (resolved if resolved.is_absolute() else root / resolved).resolve()
+        resolved = _resolve(str(args.get("path", ".")), root)
         return None if resolved.is_relative_to(root.resolve()) else str(resolved)
     if tool in ("run_command", "monitor_start"):
         cwd = args.get("cwd")
         if isinstance(cwd, str) and cwd not in ("", "."):
-            where = Path(cwd).expanduser()
-            where = (where if where.is_absolute() else root / where).resolve()
+            where = _resolve(cwd, root)
             if not where.is_relative_to(root.resolve()):
                 return str(where)
         found = outside_paths(str(args.get("command", "")), root.resolve())
         return found[0] if found else None
-    return None
-
-
-def _command_of(tool: str, args: Mapping[str, Any]) -> str | None:
-    if tool in ("run_command", "monitor_start"):
-        return str(args.get("command", ""))
     return None
 
 
@@ -261,8 +258,8 @@ def _read_only(command: str) -> bool:
 
 def rule_verdict(tool: str, args: Mapping[str, Any], root: Path) -> Advice | None:
     """Settle a call by rules alone, or ``None`` when a model should look at it."""
-    command = _command_of(tool, args)
-    if command is not None:
+    if tool in ("run_command", "monitor_start"):
+        command = str(args.get("command", ""))
         for pattern in _DENY:
             if pattern.search(command):
                 return Advice(
@@ -275,9 +272,7 @@ def rule_verdict(tool: str, args: Mapping[str, Any], root: Path) -> Advice | Non
             return Advice(Verdict.ALLOW, "a read-only command inside the workspace")
         return None
     if tool in _PATH_TOOLS:
-        target = str(args.get("path", "."))
-        full = Path(target).expanduser()
-        full = (full if full.is_absolute() else root / full).resolve()
+        full = _resolve(str(args.get("path", ".")), root)
         if tool in _WRITE_TOOLS and any(str(full).startswith(d) for d in _SYSTEM_DIRS):
             return Advice(Verdict.DENY, "it writes into a system folder")
         if _SENSITIVE_PATH.search(str(full)):
