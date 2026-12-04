@@ -64,7 +64,6 @@ _STATUS_LINES = 6
 _SEEN_LIMIT = 2000
 _PAGE = 6  # conversations per page of /sessions
 _LISTING = 60  # how many recent conversations /sessions can page through
-_RECAP = 4  # messages replayed when a conversation is opened
 _MODES = ("off", "compact", "full")
 _REWIND_CHOICES = 8  # recent messages offered by /rewind
 _KEPT_SHOWN = 40  # remembered facts listed by /memories
@@ -975,6 +974,9 @@ class TelegramGateway:
             await self._edit(chat.chat_id, message_id, f"Approval mode: {now}.")
         elif prefix in ("rw", "rm"):
             await self._on_rewind(chat, callback_id, message_id, data)
+        elif prefix == "hs":
+            await self._api.answer_callback_query(callback_id)
+            await self._cmd_history(chat, "")
         elif prefix == "ms":
             await self._on_memory(chat, callback_id, message_id, data)
         elif prefix == "mf":

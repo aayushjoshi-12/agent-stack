@@ -44,6 +44,7 @@ from agent_stack.core.errors import (
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.images import Image
 from agent_stack.core.run import Run
+from agent_stack.core.session import Session
 from agent_stack.gateways.base import (
     HistoryItem,
     MessageEnvelope,
@@ -225,8 +226,10 @@ def _history_json(item: HistoryItem, started_event_id: str | None = None) -> dic
     }
 
 
-def _sse(event: AgentEvent) -> str:
-    return f"id: {event.sequence}\nevent: {event.type}\ndata: {json.dumps(_event_json(event))}\n\n"
+def _sse(event: AgentEvent, *, durable: bool = True) -> str:
+    """A live delta (not durable) has no ``id:``: Last-Event-ID stays the last logged sequence."""
+    head = f"id: {event.sequence}\n" if durable else ""
+    return f"{head}event: {event.type}\ndata: {json.dumps(_event_json(event))}\n\n"
 
 
 def create_app(
@@ -280,10 +283,11 @@ def create_app(
     auth = [Depends(limited(RateLimiter(config.rate_requests, clock=clock)))]
     spend = [Depends(limited(RateLimiter(config.rate_messages, clock=clock)))]
 
-    async def owned_session(session_id: str) -> None:
+    async def owned_session(session_id: str) -> Session:
         session = await application.get_session(session_id)
         if session is None or session.owner_id != principal:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "no such session")
+        return session
 
     async def owned_run(run_id: str) -> Run:
         run = await application.get_run(run_id)
@@ -313,8 +317,7 @@ def create_app(
 
     @api.get("/sessions/{session_id}", dependencies=auth)
     async def get_session(session_id: str) -> dict[str, Any]:
-        await owned_session(session_id)
-        session = await application.get_session(session_id)
+        session = await owned_session(session_id)
         history = await application.session_history(session_id)
         # A turn's prompt is the first user row its run wrote; later ones were queued into it.
         starts: dict[str, str] = {}
@@ -327,8 +330,8 @@ def create_app(
             rows.append(_history_json(item, starts.pop(item.run_id, None) if first else None))
         return {
             "id": session_id,
-            "title": session.title if session else None,
-            "branch_of": session.branch_of if session else None,
+            "title": session.title,
+            "branch_of": session.branch_of,
             "history": rows,
         }
 
@@ -858,18 +861,13 @@ async def _feed_deltas(
             deltas.put_nowait(replace(event, data={**event.data, "text": text}))
 
 
-def _delta_sse(event: AgentEvent) -> str:
-    """A delta has no ``id:``: the browser's Last-Event-ID stays the last durable sequence."""
-    return f"event: {event.type}\ndata: {json.dumps(_event_json(event))}\n\n"
-
-
 async def _logged_and_live(
     application: Application, run_id: str, after: int | None, deltas: asyncio.Queue[AgentEvent]
 ) -> AsyncIterator[str]:
     seen, quiet = after, 0.0
     while True:
         while not deltas.empty():
-            yield _delta_sse(deltas.get_nowait())
+            yield _sse(deltas.get_nowait(), durable=False)
         events = await application.replay(run_id=run_id, after_sequence=seen)
         for event in events:
             seen = event.sequence
@@ -897,7 +895,7 @@ async def _logged_and_live(
                 delta = await asyncio.wait_for(deltas.get(), left)
             except TimeoutError:
                 break
-            yield _delta_sse(delta)
+            yield _sse(delta, durable=False)
 
 
 #: Where ``npm run build:static`` puts the UI in a checkout (an editable install runs from it).

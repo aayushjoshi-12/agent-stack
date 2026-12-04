@@ -97,7 +97,6 @@ export default function Page() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [pendingUser, setPendingUser] = useState<{ text: string; images: string[]; names: string[] } | null>(null);
-  /** Messages sent while the run worked that the model has not read yet. */
   // Messages queued into the working run (with their images' previews and names).
   const [queued, setQueued] = useState<{ text: string; images: string[]; names: string[] }[]>([]);
   const [error, setError] = useState("");
@@ -122,6 +121,11 @@ export default function Page() {
   const [picking, setPicking] = useState<number | null>(null);
   const [rewinding, setRewinding] = useState(false);
   const draftCount = useRef(0);
+  /** Put text in the composer (each call is a new draft, even with the same text). */
+  const putDraft = (text: string) => {
+    draftCount.current += 1;
+    setDraft({ text, n: draftCount.current });
+  };
   const lastEscape = useRef(0);
   const runBySession = useRef<Map<string, string>>(new Map());
   const activeRef = useRef<string | null>(null);
@@ -196,8 +200,7 @@ export default function Page() {
       setPendingUser(null);
       if (unreadRef.current.length) {
         // A stopped run never read them: hand them back to edit or resend.
-        draftCount.current += 1;
-        setDraft({ text: unreadRef.current.map((q) => q.text).join("\n\n"), n: draftCount.current });
+        putDraft(unreadRef.current.map((q) => q.text).join("\n\n"));
       }
       setQueued([]);
       const finishedRun = id ? runBySession.current.get(id) : undefined;
@@ -288,8 +291,7 @@ export default function Page() {
       if (!double) return;
       const box = document.getElementById("composer") as HTMLTextAreaElement | null;
       if (box?.value.trim()) {
-        draftCount.current += 1;
-        setDraft({ text: "", n: draftCount.current });
+        putDraft("");
       } else if (rewindRows.length) {
         setPicking(rewindRows[rewindRows.length - 1] ?? null); // at the latest turn, as in the terminal
       } else {
@@ -405,7 +407,6 @@ export default function Page() {
     if (restored.current) return;
     restored.current = true;
     if (wanted.current) void openSession(wanted.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn]);
 
   const openSession = useCallback(
@@ -457,8 +458,7 @@ export default function Page() {
           const shown = { text, images: images.map((i) => i.url), names: images.map((i) => i.name) };
           if (accepted) setQueued((q) => [...q, shown]);
           else {
-            draftCount.current += 1;
-            setDraft({ text, n: draftCount.current });
+            putDraft(text);
             setNotice("The run had just finished; your message is back in the box to send.");
           }
         } catch (e) {
@@ -520,8 +520,7 @@ export default function Page() {
           return at < 0 ? q : [...q.slice(0, at), ...q.slice(at + 1)];
         });
         if (edit) {
-          draftCount.current += 1;
-          setDraft({ text, n: draftCount.current });
+          putDraft(text);
         }
       } catch (e) {
         fail(e);
@@ -547,14 +546,12 @@ export default function Page() {
           await refreshSessions();
           if (result.session_id !== activeRef.current) await openSession(result.session_id);
           else await loadHistory(result.session_id);
-          draftCount.current += 1;
-          setDraft({ text: result.prompt, n: draftCount.current }); // the message, to edit and resend
+          putDraft(result.prompt); // the message, to edit and resend
         } catch (e) {
           fail(e);
         }
       })();
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [refreshSessions, loadHistory, fail],
   );
 
@@ -624,7 +621,6 @@ export default function Page() {
             task: card?.kind === "subagent" ? card.task : "",
           },
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingChild]);
 
   useEffect(() => {
@@ -981,7 +977,6 @@ export default function Page() {
             <Composer
               running={running}
               stopping={stopping}
-              disabled={false}
               draft={draft}
               commands={[...builtins, ...skills.filter((s) => !builtins.some((b) => b.name === s.name))]}
               onCommand={(name, argument) => {

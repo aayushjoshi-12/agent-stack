@@ -883,6 +883,24 @@ async def test_opening_a_conversation_offers_its_tool_calls_and_the_viewer_shows
     assert "out of date" in api.sent[-1][1]
 
 
+async def test_the_history_button_after_a_switch_shows_the_latest_messages() -> None:
+    application = FakeApplication()
+    application.sessions = [SessionSummary(id="tui-1", title="Fix bug")]
+    application.histories["tui-1"] = [
+        HistoryItem("user", "fix the bug"),
+        HistoryItem("assistant", "Fixed."),
+    ]
+    gateway, api = _gateway(application)
+    await _say(gateway, "/sessions")
+    await gateway.handle_update(_callback("sw:0"))
+    assert "hs" in [b["callback_data"] for b in api.sent[-1][2]["inline_keyboard"][0]]
+
+    await gateway.handle_update(_callback("hs"))
+
+    assert api.answers[-1] == ("cb-hs", "")
+    assert api.sent[-1][1] == "<b>You</b>\nfix the bug\n\n<b>Agent</b>\nFixed."
+
+
 async def test_tools_command_reports_when_there_is_nothing_to_show() -> None:
     gateway, api = _gateway(FakeApplication())
     await _say(gateway, "/tools")

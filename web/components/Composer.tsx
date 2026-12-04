@@ -7,7 +7,6 @@ import { type Attachment, IMAGE_TYPES, imageProblem, MAX_IMAGES, readImage } fro
 export function Composer({
   running,
   stopping,
-  disabled,
   draft,
   commands,
   onCommand,
@@ -17,7 +16,6 @@ export function Composer({
 }: {
   running: boolean;
   stopping: boolean;
-  disabled: boolean;
   /** Text to put in the box (a rewound message to edit, or "" to clear it); `n` makes each one new. */
   draft?: { text: string; n: number } | null;
   /** Every `/command` offered while typing: the page's built-ins and the skills. */
@@ -88,7 +86,7 @@ export function Composer({
 
   const send = () => {
     const value = text.trim();
-    if ((!value && images.length === 0) || disabled) return;
+    if (!value && images.length === 0) return;
     const typed = /^\/([A-Za-z][\w-]*)(?:\s+(.*))?$/s.exec(value);
     const word = typed?.[1]?.toLowerCase();
     const builtin = typed && word ? commands.find((c) => c.kind === "builtin" && c.name === word) : undefined;
@@ -188,7 +186,6 @@ export function Composer({
         ref={area}
         value={text}
         rows={1}
-        disabled={disabled}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
@@ -243,7 +240,7 @@ export function Composer({
         type="button"
         className="btn btn-ghost"
         onClick={() => picker.current?.click()}
-        disabled={disabled || running}
+        disabled={running}
         aria-label="Attach an image"
         title={
           running
@@ -254,7 +251,7 @@ export function Composer({
         Image
       </button>
       {running && text.trim() && (
-        <button type="submit" className="btn btn-blue" disabled={disabled}>
+        <button type="submit" className="btn btn-blue">
           Queue
         </button>
       )}
@@ -270,7 +267,7 @@ export function Composer({
           {stopping ? "Stopping…" : "Stop"}
         </button>
       ) : (
-        <button type="submit" className="btn btn-blue" disabled={disabled || (!text.trim() && images.length === 0)}>
+        <button type="submit" className="btn btn-blue" disabled={!text.trim() && images.length === 0}>
           Send
         </button>
       )}

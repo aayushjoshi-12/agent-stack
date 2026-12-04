@@ -185,6 +185,22 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
   const depth = depthOf(base, event.run_id);
   const d = event.data;
   const key = event.id;
+  const append = (item: Item): LiveState => ({ ...base, items: [...base.items, item] });
+  const tool = (approval: Extract<Item, { kind: "tool" }>["approval"]): Item => ({
+    kind: "tool",
+    key,
+    runId: event.run_id,
+    depth,
+    callId: str(d.tool_call_id),
+    tool: str(d.tool, "tool"),
+    args: record(d.args),
+    output: "",
+    truncated: false,
+    status: "running",
+    error: null,
+    approval,
+    auto: null,
+  });
 
   switch (event.type) {
     case "run.started":
@@ -214,27 +230,7 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       return { ...base, finals, items: settle(items, streamedKey, item) };
     }
     case "tool.started":
-      return {
-        ...base,
-        items: [
-          ...base.items,
-          {
-            kind: "tool",
-            key,
-            runId: event.run_id,
-            depth,
-            callId: str(d.tool_call_id),
-            tool: str(d.tool, "tool"),
-            args: record(d.args),
-            output: "",
-            truncated: false,
-            status: "running",
-            error: null,
-            approval: null,
-            auto: null,
-          },
-        ],
-      };
+      return append(tool(null));
     case "tool.output": {
       const chunk = str(d.chunk);
       const items = updateTool(base.items, event.run_id, str(d.tool_call_id), (t) => {
@@ -262,35 +258,13 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       return { ...next, items: [...next.items, { kind: "notice", key, runId: event.run_id, depth, text }] };
     }
     case "approval.required": {
-      const callId = str(d.tool_call_id);
       const approval = {
         id: str(d.approval_id),
         state: "pending" as ApprovalState,
         ...(str(d.note) ? { note: str(d.note) } : {}),
       };
-      const items = updateTool(base.items, event.run_id, callId, (t) => ({ ...t, approval }));
-      if (items) return { ...base, items };
-      return {
-        ...base,
-        items: [
-          ...base.items,
-          {
-            kind: "tool",
-            key,
-            runId: event.run_id,
-            depth,
-            callId,
-            tool: str(d.tool, "tool"),
-            args: record(d.args),
-            output: "",
-            truncated: false,
-            status: "running",
-            error: null,
-            approval,
-            auto: null,
-          },
-        ],
-      };
+      const items = updateTool(base.items, event.run_id, str(d.tool_call_id), (t) => ({ ...t, approval }));
+      return items ? { ...base, items } : append(tool(approval));
     }
     case "approval.auto": {
       const auto = { verdict: str(d.verdict), reason: str(d.reason) };
@@ -306,23 +280,17 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       return items ? { ...base, items } : base;
     }
     case "subagent.started":
-      return {
-        ...base,
-        items: [
-          ...base.items,
-          {
-            kind: "subagent",
-            key,
-            runId: str(d.child_run_id),
-            depth,
-            agent: str(d.agent_name, "subagent"),
-            task: str(d.task),
-            status: "running",
-            steps: 0,
-            toolCalls: 0,
-          },
-        ],
-      };
+      return append({
+        kind: "subagent",
+        key,
+        runId: str(d.child_run_id),
+        depth,
+        agent: str(d.agent_name, "subagent"),
+        task: str(d.task),
+        status: "running",
+        steps: 0,
+        toolCalls: 0,
+      });
     case "subagent.completed": {
       const child = str(d.child_run_id);
       const items = base.items.map((i) =>
@@ -349,50 +317,33 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
     case "input.received":
       // A message queued while the run worked, shown where the model read it.
       return isRoot(base, event)
-        ? {
-            ...base,
-            items: [
-              ...base.items,
-              {
-                kind: "user",
-                key,
-                runId: event.run_id,
-                depth,
-                text: str(d.text),
-                images: Array.isArray(d.images) ? d.images.map((n) => str(n)) : undefined,
-              },
-            ],
-          }
+        ? append({
+            kind: "user",
+            key,
+            runId: event.run_id,
+            depth,
+            text: str(d.text),
+            images: Array.isArray(d.images) ? d.images.map((n) => str(n)) : undefined,
+          })
         : base;
     case "context.compacted":
       return isRoot(base, event)
-        ? {
-            ...base,
-            items: [
-              ...base.items,
-              {
-                kind: "notice",
-                key,
-                runId: event.run_id,
-                depth,
-                text: `context compacted: ${num(d.messages)} messages summarised`,
-              },
-            ],
-          }
+        ? append({
+            kind: "notice",
+            key,
+            runId: event.run_id,
+            depth,
+            text: `context compacted: ${num(d.messages)} messages summarised`,
+          })
         : base;
     case "model.retry":
       // A model call failed and is asked again, or the fallback model is asked (P51).
       return isRoot(base, event)
-        ? { ...base, items: [...base.items, { kind: "notice", key, runId: event.run_id, depth, text: str(d.text) }] }
+        ? append({ kind: "notice", key, runId: event.run_id, depth, text: str(d.text) })
         : base;
     default:
       return base;
   }
-}
-
-/** Runs that are still going: the root plus any subagent without a final status. */
-export function activeChildren(state: LiveState): string[] {
-  return state.items.flatMap((i) => (i.kind === "subagent" && i.status === "running" ? [i.runId] : []));
 }
 
 /** One-line label for a tool call, like the TUI and Telegram show. */
