@@ -30,6 +30,7 @@ from agent_stack.core.approval import (
     ApprovalAdvisor,
     ApprovalBroker,
     ApprovalMode,
+    ApprovalRequest,
     ApprovalStatus,
     Verdict,
 )
@@ -594,6 +595,19 @@ class AgentRuntime:
                     for gated in pending:
                         if str(gated["id"]) in rejected:
                             continue
+                        if gated["name"] == "ask_user":  # P62: only the human answers, never auto
+                            rejected[str(gated["id"])] = await self._within(
+                                deadline + time.monotonic() - asked,
+                                functools.partial(
+                                    self._ask_user,
+                                    gated,
+                                    run_id=run_id,
+                                    session_id=session_id,
+                                    user_id=user_id,
+                                    parent_run_id=parent_run_id,
+                                ),
+                            )
+                            continue
                         if not self._agent.tool_policy.needs_approval(
                             str(gated["name"]), gated["args"]
                         ):
@@ -630,7 +644,7 @@ class AgentRuntime:
                                 "this tool needs approval and no approval channel is configured",
                             )
                             continue
-                        status = await self._within(
+                        decided = await self._within(
                             deadline + time.monotonic() - asked,  # earlier answers refunded
                             functools.partial(
                                 self._await_approval,
@@ -642,7 +656,7 @@ class AgentRuntime:
                                 note=note,
                             ),
                         )
-                        if status is not ApprovalStatus.APPROVED:
+                        if decided.status is not ApprovalStatus.APPROVED:
                             rejected[str(gated["id"])] = _rejected_result(gated)
                     deadline += time.monotonic() - asked
                     self._check_cancelled(cancel)
@@ -1295,7 +1309,7 @@ class AgentRuntime:
         user_id: str,
         parent_run_id: str | None,
         note: str | None = None,
-    ) -> ApprovalStatus:
+    ) -> ApprovalRequest:
         """Announce a gated call, wait for its decision, and announce the outcome."""
         assert self._approvals is not None
         request = self._approvals.create(
@@ -1319,7 +1333,7 @@ class AgentRuntime:
                 **({"note": note} if note else {}),
             },
         )
-        status = await self._approvals.wait(request.id)
+        decided = await self._approvals.wait(request.id)
         await self._emit(
             EventType.APPROVAL_RESOLVED,
             run_id=run_id,
@@ -1328,10 +1342,44 @@ class AgentRuntime:
             data={
                 "approval_id": request.id,
                 "tool_call_id": request.tool_call_id,
-                "status": status.value,
+                "status": decided.status.value,
+                **({"answer": decided.answer} if decided.answer is not None else {}),
             },
         )
-        return status
+        return decided
+
+    async def _ask_user(
+        self,
+        tool_call: Mapping[str, Any],
+        *,
+        run_id: str,
+        session_id: str,
+        user_id: str,
+        parent_run_id: str | None,
+    ) -> ToolExecutionResult:
+        """Put an ``ask_user`` question to the human, as an approval whose answer is text."""
+        if self._approvals is None:
+            return _rejected_result(
+                tool_call, "nobody can be asked here; decide yourself and say what you assumed"
+            )
+        decided = await self._await_approval(
+            tool_call,
+            run_id=run_id,
+            session_id=session_id,
+            user_id=user_id,
+            parent_run_id=parent_run_id,
+        )
+        if decided.status is not ApprovalStatus.APPROVED or not decided.answer:
+            return _rejected_result(tool_call, "the user dismissed the question without answering")
+        call_id = str(tool_call["id"])
+        return ToolExecutionResult(
+            tool_call_id=call_id,
+            tool_name="ask_user",
+            message=ToolMessage(
+                content=f"The user answered: {decided.answer}", tool_call_id=call_id
+            ),
+            success=True,
+        )
 
     async def _within(self, deadline: float, factory: Callable[[], Awaitable[_T]]) -> _T:
         """Await ``factory()`` but never past the run's wall-clock ``deadline``.

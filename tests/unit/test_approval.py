@@ -111,7 +111,7 @@ async def test_decision_is_recorded_and_wakes_the_waiter() -> None:
 
     broker.decide(request.id, run_id="r1", session_id="s1", principal="u1", approve=True)
 
-    assert await waiter is ApprovalStatus.APPROVED
+    assert (await waiter).status is ApprovalStatus.APPROVED
     assert broker.pending("r1") == []
 
 
@@ -162,7 +162,7 @@ async def test_a_decided_request_is_forgotten_once_its_run_has_the_answer() -> N
     waiter = asyncio.create_task(broker.wait(request.id))
     broker.decide(request.id, run_id="r1", session_id="s1", principal="u1", approve=True)
 
-    assert await waiter is ApprovalStatus.APPROVED
+    assert (await waiter).status is ApprovalStatus.APPROVED
     assert broker._requests == {} and broker._waiters == {}
     with pytest.raises(ApprovalError, match="unknown approval"):  # still refused: no replay
         broker.decide(request.id, run_id="r1", session_id="s1", principal="u1", approve=True)

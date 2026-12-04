@@ -1499,3 +1499,74 @@ async def test_context_is_the_size_the_model_reported_for_the_main_run() -> None
         assert "context" not in str(app.query_one("#sb-activity").render())  # shown once
         gate.set()
         await _settle(pilot)
+
+
+# ── ask_user questions (P62) ─────────────────────────────────────────────────
+from agent_stack.gateways.tui.screens import QuestionScreen  # noqa: E402
+
+
+def _question_stream(gate: asyncio.Event) -> FakeApplication:
+    args = {"question": "Which database?", "options": ["SQLite", "Postgres"]}
+    return FakeApplication(
+        events=[
+            event(EventType.RUN_STARTED),
+            event(EventType.TOOL_STARTED, tool="ask_user", tool_call_id="q1", args=args),
+            event(
+                EventType.APPROVAL_REQUIRED,
+                approval_id="a1",
+                tool="ask_user",
+                tool_call_id="q1",
+                args=args,
+            ),
+        ],
+        gate=gate,
+    )
+
+
+async def test_a_question_opens_its_options_and_a_pick_answers_it() -> None:
+    gate = asyncio.Event()
+    application = _question_stream(gate)
+    app = _app(application)
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        await _submit(pilot, "set it up")
+        await _settle(pilot, 8)
+
+        assert isinstance(app.screen, QuestionScreen)
+        assert "Which database?" in str(app.screen.query_one("#picker-title").render())
+        await pilot.press("down", "enter")
+        await _settle(pilot, 4)
+
+        assert [d[4] for d in application.decisions] == [True]
+        assert application.answers == ["Postgres"]
+        gate.set()
+        await _settle(pilot)
+
+
+async def test_a_question_takes_a_typed_answer_and_escape_skips() -> None:
+    gate = asyncio.Event()
+    application = _question_stream(gate)
+    app = _app(application)
+
+    async with app.run_test(size=(140, 40)) as pilot:
+        await _submit(pilot, "set it up")
+        await _settle(pilot, 8)
+        app.screen.query_one("#question-input").focus()
+        await pilot.press(*"DuckDB", "enter")
+        await _settle(pilot, 4)
+        assert application.answers == ["DuckDB"]
+        gate.set()
+        await _settle(pilot)
+
+    gate = asyncio.Event()
+    application = _question_stream(gate)
+    app = _app(application)
+    async with app.run_test(size=(140, 40)) as pilot:
+        await _submit(pilot, "set it up")
+        await _settle(pilot, 8)
+        await pilot.press("escape")
+        await _settle(pilot, 4)
+        assert [d[4] for d in application.decisions] == [False]
+        assert application.answers == [None]
+        gate.set()
+        await _settle(pilot)

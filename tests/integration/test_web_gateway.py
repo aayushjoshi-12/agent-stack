@@ -26,6 +26,7 @@ from agent_stack.persistence.event_log import EventStoreBus, SqliteEventLogStore
 from agent_stack.persistence.memory import InMemoryRunStore
 from agent_stack.persistence.sqlite import SqliteDatabase, SqliteSessionStore
 from agent_stack.subagents.delegation import delegate
+from agent_stack.tools.builtins.ask import ask_user
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
 from tests.fakes import FakeChatModel, FakeStreamingModel, SleepTool, ai, call
@@ -94,12 +95,14 @@ def _application(
         system_prompt="t",
         subagents=subagents,
     )
+    approvals = ApprovalBroker()
     runtime = AgentRuntime(
         agent=agent,
         model=model,
         tool_executor=ToolExecutor(ToolRegistry(all_tools)),  # type: ignore[arg-type]
         session_store=store,
         event_bus=bus,
+        approvals=approvals,
     )
     manager = RunManager(
         runtime=runtime,
@@ -114,7 +117,7 @@ def _application(
         session_store=store,
         run_manager=manager,
         event_bus=bus,
-        approvals=ApprovalBroker(),
+        approvals=approvals,
         metrics=Metrics(),
         event_log=log,
     )
@@ -415,6 +418,34 @@ async def test_approving_an_unknown_request_is_a_conflict_not_a_crash(
         f"/runs/{run_id}/approvals/nope", headers=HEADERS, json={"approve": True}
     )
     assert response.status_code == 409
+
+
+async def test_an_ask_user_question_is_answered_over_the_api(tmp_path: Path) -> None:
+    question = {"question": "Which database?", "options": ["SQLite", "Postgres"]}
+    model = FakeChatModel([ai(tool_calls=[call("ask_user", question)]), ai("going with it")])
+    application = _application(tmp_path, model, tools=[ask_user])
+    async for client in _client(application):
+        _, run_id = await _start(client, "set it up")
+        for _ in range(200):
+            if pending := application.approvals.pending(run_id):
+                break
+            await asyncio.sleep(0.01)
+        (request,) = pending
+        assert dict(request.args) == question
+
+        response = await client.post(
+            f"/runs/{run_id}/approvals/{request.id}",
+            headers=HEADERS,
+            json={"approve": True, "answer": "Postgres"},
+        )
+        assert response.status_code == 200
+
+        body = (await client.get(f"/runs/{run_id}/events", headers=HEADERS)).text
+        events = _events(body)
+        resolved = next(e for e in events if e["type"] == "approval.resolved")
+        assert resolved["data"]["answer"] == "Postgres"
+        done = next(e for e in events if e["type"] == "tool.completed")
+        assert done["data"]["ok"] is True
 
 
 # ── stop means stop: no further model calls, no further cost ─────────────────

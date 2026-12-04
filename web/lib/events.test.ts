@@ -69,6 +69,18 @@ test("output is capped so a runaway command cannot grow the page without bound",
   assert.equal(tool.truncated, true);
 });
 
+test("an ask_user answer is kept on its card", () => {
+  const args = { question: "Which?", options: ["A", "B"] };
+  const s = play([
+    ev("tool.started", { tool: "ask_user", tool_call_id: "c", args }),
+    ev("approval.required", { approval_id: "q1", tool_call_id: "c", tool: "ask_user", args }),
+    ev("approval.resolved", { approval_id: "q1", tool_call_id: "c", status: "approved", answer: "B" }),
+  ]);
+  const tool = s.items[0];
+  assert.ok(tool && tool.kind === "tool");
+  assert.deepEqual(tool.approval, { id: "q1", state: "approved", answer: "B" });
+});
+
 test("an approval attaches to its tool call and resolves", () => {
   let s = play([
     ev("tool.started", { tool: "write_file", tool_call_id: "c", args: { path: "x" } }),

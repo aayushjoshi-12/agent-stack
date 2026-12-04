@@ -158,6 +158,7 @@ A phase may start only when every phase it depends on has passed its acceptance 
 | P59 One conversation store for every gateway | P09, P30, P39 |
 | P60 Serve and deploy | P24, P25, P59 |
 | P61 Context engineering and the system prompt | P16, P31, P59 |
+| P62 The agent asks the user, with options | P26, P61 |
 
 ---
 

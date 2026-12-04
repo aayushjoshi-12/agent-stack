@@ -24,7 +24,13 @@ from agent_stack.app.application import (
     parse_export_args,
 )
 from agent_stack.core.events import AgentEvent, EventType
-from agent_stack.gateways.base import MessageEnvelope, image_paths, load_images, usage_summary
+from agent_stack.gateways.base import (
+    MessageEnvelope,
+    image_paths,
+    load_images,
+    question_of,
+    usage_summary,
+)
 from agent_stack.gateways.tui.render import (
     approval_detail,
     assistant_block,
@@ -51,6 +57,11 @@ def print_event(console: Console, event: AgentEvent) -> None:
         console.print(Text(str(event.data.get("chunk", ""))), end="")  # raw text: never markup
     elif event.type is EventType.RUN_FAILED:
         console.print(failure_block(event))
+    elif event.type is EventType.APPROVAL_REQUIRED and event.data.get("tool") == "ask_user":
+        question, options = question_of(event.data)
+        console.print(f"[bold yellow]the agent asks:[/] {escape(question)}")
+        for number, option in enumerate(options, 1):
+            console.print(f"  {number}. {escape(option)}")
     elif event.type is EventType.APPROVAL_REQUIRED:
         tool = str(event.data.get("tool", "tool"))
         detail = approval_detail(tool, event.data.get("args"))
@@ -67,8 +78,9 @@ def print_event(console: Console, event: AgentEvent) -> None:
         console.print(f"[dim]{escape(str(event.data.get('text', 'retrying the model call')))}[/]")
 
 
-#: Answers an ``approval.required`` event: ``True`` approves, ``False`` rejects.
-Approver = Callable[[AgentEvent], Awaitable[bool]]
+#: Answers an ``approval.required`` event: ``True`` approves, ``False`` rejects, and text
+#: answers an ``ask_user`` question.
+Approver = Callable[[AgentEvent], Awaitable[bool | str]]
 
 
 class LineGateway:
@@ -99,7 +111,8 @@ class LineGateway:
                         run_id=event.run_id,
                         session_id=event.session_id,
                         principal=envelope.principal,
-                        approve=approved,
+                        approve=bool(approved),
+                        answer=approved if isinstance(approved, str) else None,
                     )
                 except Exception as exc:  # e.g. the run was cancelled while we asked
                     self._out.print(f"[yellow]approval not applied:[/] {escape(str(exc))}")
@@ -126,8 +139,16 @@ async def run_cli(
     stream = instream if instream is not None else sys.stdin
     console = out if out is not None else Console()
 
-    async def ask(event: AgentEvent) -> bool:
-        """Prompt on the console; only an explicit ``y`` approves."""
+    async def ask(event: AgentEvent) -> bool | str:
+        """Prompt on the console; only an explicit ``y`` approves. A question takes an option's
+        number or typed text; an empty line skips it."""
+        if event.data.get("tool") == "ask_user":
+            _, options = question_of(event.data)
+            console.print("[bold]answer (number or text):[/bold] ", end="")
+            text = (await asyncio.to_thread(stream.readline)).strip()
+            if text.isdigit() and 1 <= int(text) <= len(options):
+                return options[int(text) - 1]
+            return text or False
         console.print("[bold]approve? [y/N][/bold] ", end="")
         answer = await asyncio.to_thread(stream.readline)
         return answer.strip().lower() in {"y", "yes"}

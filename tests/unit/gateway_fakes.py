@@ -206,6 +206,7 @@ class FakeApplication:
         self.titles: dict[str, str] = {}
         self.deleted: list[str] = []
         self.decisions: list[tuple[str, str, str, str, bool]] = []
+        self.answers: list[str | None] = []
         self.histories: dict[str, list[HistoryItem]] = {}
         self.usages: dict[str, list[SessionUsage]] = {}  # per session: successive answers
         self.file_diffs: dict[str, list[FileDiff]] = {}  # session -> net diff per changed file
@@ -221,9 +222,17 @@ class FakeApplication:
         return FakeHandle(run_id, self._events, self._gate)
 
     def decide_approval(
-        self, approval_id: str, *, run_id: str, session_id: str, principal: str, approve: bool
+        self,
+        approval_id: str,
+        *,
+        run_id: str,
+        session_id: str,
+        principal: str,
+        approve: bool,
+        answer: str | None = None,
     ) -> None:
         self.decisions.append((approval_id, run_id, session_id, principal, approve))
+        self.answers.append(answer)
 
     async def cancel_run(self, run_id: str) -> None:
         self.cancelled.append(run_id)

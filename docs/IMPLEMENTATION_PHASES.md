@@ -2620,6 +2620,50 @@ engineering guides, OpenAI's GPT-5 prompting guide and smolagents' agent guide.
 
 ---
 
+## Phase 62 — The agent asks the user, with options ✅
+
+**Goal.** The agent can stop and ask the user a question with a few likely answers. The user
+picks one or types their own, and the run carries on with that answer.
+
+**Deliverables**
+- An `ask_user(question, options)` tool on the main agent (`tools/builtins/ask.py`). Subagents
+  do not get it.
+- A question is an approval whose answer is text. The runtime handles every `ask_user` call
+  itself: it goes to the human, even in auto mode, through `ApprovalBroker`. It uses the
+  existing `approval.required` and `approval.resolved` events, so pausing, the waiting run
+  status, subagent forwarding and the deadline refund all work as for approvals.
+  - `approval.required` carries the question and options in `args`.
+  - `approval.resolved` carries `answer`.
+  - The result is "The user answered: X". A skip is an error result. With no approval
+    channel, the model is told to decide itself.
+- `decide_approval(..., answer=)` through the application, and the web body `answer`.
+- Each gateway:
+  - TUI: a dialog with a numbered option list, a typed answer and Esc to skip.
+  - CLI: numbered options; a number or text answers, an empty line skips.
+  - Web: a question card with option buttons (number keys pick), a text field and Skip.
+  - Telegram: one button per option; a typed message while a question is open answers it.
+- The system prompt says to ask with `ask_user`, not in the reply.
+
+**Acceptance**
+- Unit tests:
+  - The runtime returns the answer as the tool result, and auto mode does not answer.
+  - A skipped question tells the model so.
+  - Each gateway picks an option, takes a typed answer and handles a skip.
+  - The web API answers a question end to end.
+- Real model, Nemotron Ultra free, in the built web UI (`tmp/smoke_tests/P62-ask-user.py`):
+  - The model called `ask_user` with options, and number key 1 answered it.
+  - The model carried on with the answer.
+  - The free model asked in plain text until the system prompt named the tool.
+- Screenshots checked: the web question card before and after an answer, and the TUI dialog.
+- Not verified live: Telegram.
+
+**Built.** `core/approval.py`, `core/runtime.py`, `tools/builtins/ask.py`, `app/application.py`,
+`app/bootstrap.py`, `gateways/base.py`, `gateways/cli.py`, `gateways/tui/{runs,screens,rows,tabs}.py`,
+`gateways/telegram/gateway.py`, `gateways/web/app.py`, `web/components/Cards.tsx`,
+`web/app/page.tsx`, `web/lib/{api,events}.ts`.
+
+---
+
 ---
 
 # Appendix A — Target file tree

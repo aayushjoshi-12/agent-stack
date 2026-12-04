@@ -51,6 +51,7 @@ from agent_stack.persistence.todos import SqliteTodoStore
 from agent_stack.skills import SkillLoader, SkillRegistry, skill_tools
 from agent_stack.subagents.delegation import control_tools
 from agent_stack.tools.builtins.artifacts import artifact_tools
+from agent_stack.tools.builtins.ask import ask_user
 from agent_stack.tools.builtins.filesystem import filesystem_tools
 from agent_stack.tools.builtins.memory import persistent_memory_tools
 from agent_stack.tools.builtins.screenshot import screenshot_tools
@@ -75,7 +76,9 @@ the Environment section at the end says which folder, platform and surface this 
 # How to work
 - Act on the request. When it is clear enough to start, start; do the work yourself rather
   than listing steps for the user. Ask a question only when you are blocked on a choice that
-  is the user's to make (one question, after you have gathered what you can).
+  is the user's to make (one question, after you have gathered what you can). Ask it with
+  ask_user and its likely answers as options, not in your reply: the run pauses until the
+  user picks one or types their own, and then you carry on.
 - Work in small steps and check each one by running it. Done means you ran the real thing
   and saw it work, not that the code looks right. Before you stop, check every part of the
   request, the awkward cases first (errors, empty input, limits, cleanup).
@@ -332,6 +335,7 @@ def build_application(config: AppConfig | None = None) -> Application:
             *timeline_tools(lambda: app_holder[0] if app_holder else None),
             *monitor_tools(monitors, workspace, confine=resolved.external_access == "deny"),
             *artifact_tools(artifacts),
+            ask_user,
         ),
         subagents=(
             SubAgentSpec(

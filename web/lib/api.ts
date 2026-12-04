@@ -234,11 +234,12 @@ export const api = {
     call<{ withdrawn: boolean }>(c, `/runs/${encodeURIComponent(id)}/input/withdraw`, json({ text })),
   cancel: (c: Conn, id: string) =>
     call<{ runs: Record<string, string> }>(c, `/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
-  decide: (c: Conn, runId: string, approvalId: string, approve: boolean) =>
+  /** `answer` answers an ask_user question (with approve true). */
+  decide: (c: Conn, runId: string, approvalId: string, approve: boolean, answer?: string) =>
     call<{ approved: boolean }>(
       c,
       `/runs/${encodeURIComponent(runId)}/approvals/${encodeURIComponent(approvalId)}`,
-      json({ approve }),
+      json({ approve, answer }),
     ),
 };
 

@@ -490,8 +490,9 @@ class Application:
         session_id: str,
         principal: str,
         approve: bool,
+        answer: str | None = None,
     ) -> None:
-        """Answer a pending ``approval.required`` request.
+        """Answer a pending ``approval.required`` request (``answer`` for an ``ask_user`` one).
 
         Raises :class:`~agent_stack.core.errors.ApprovalError` if the id is unknown, was
         issued for a different run, session or principal, or was already decided.
@@ -502,6 +503,7 @@ class Application:
             session_id=session_id,
             principal=principal,
             approve=approve,
+            answer=answer,
         )
 
     async def new_session(self, principal: str) -> str:

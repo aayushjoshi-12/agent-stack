@@ -60,13 +60,94 @@ function ApprovalPreview({ tool }: { tool: Tool }) {
   );
 }
 
+type Decide = (tool: Tool, approve: boolean, answer?: string) => void;
+
+/** The agent's ask_user question: pick an option (or press its number) or type an answer. */
+function QuestionCard({ tool, onDecide }: { tool: Tool; onDecide?: Decide }) {
+  const question = typeof tool.args.question === "string" ? tool.args.question : "";
+  const options = Array.isArray(tool.args.options) ? tool.args.options.map(String) : [];
+  const waiting = tool.approval?.state === "pending";
+  const [typed, setTyped] = useState("");
+  const card = useRef<HTMLElement>(null);
+  // take focus off the composer so the number keys pick an option instead of typing
+  useEffect(() => {
+    if (waiting) card.current?.focus();
+  }, [waiting]);
+  const answered =
+    tool.approval?.answer ?? (tool.output.startsWith("The user answered: ") ? tool.output.slice(19) : "");
+  return (
+    <Indent depth={tool.depth}>
+      <article
+        ref={card}
+        tabIndex={-1}
+        className={`box-flat outline-none ${waiting ? "border-yellow shadow-[4px_4px_0_var(--yellow)]" : ""}`}
+        aria-label="Question from the agent"
+      >
+        <div className="flex items-start gap-3 px-3 py-2">
+          <Mark kind={waiting ? "approval" : answered ? "ok" : "failed"} />
+          <p className="min-w-0 flex-1 font-bold whitespace-pre-wrap">{question}</p>
+        </div>
+        {waiting && onDecide ? (
+          <div className="space-y-2 border-t-2 border-line px-3 py-3">
+            <div className="flex flex-wrap gap-2">
+              {options.map((option, n) => (
+                <button key={option} type="button" className="btn" onClick={() => onDecide(tool, true, option)}>
+                  {n < 9 && <kbd className="code opacity-60">{n + 1}</kbd>} {option}
+                </button>
+              ))}
+            </div>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (typed.trim()) onDecide(tool, true, typed.trim());
+              }}
+            >
+              <input
+                className="code min-w-0 flex-1 border-2 border-line bg-sunk p-2"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder="Or type your own answer"
+                aria-label="Your answer"
+              />
+              <button type="submit" className="btn btn-yellow" disabled={!typed.trim()}>
+                Send
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => onDecide(tool, false)}>
+                Skip
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="code border-t-2 border-line px-3 py-1 text-soft">
+            {answered ? `you answered: ${answered}` : waiting ? "waiting for an answer" : "not answered"}
+          </div>
+        )}
+      </article>
+    </Indent>
+  );
+}
+
 export function ToolCard({
   tool,
   onDecide,
   onOpenFile,
 }: {
   tool: Tool;
-  onDecide?: (tool: Tool, approve: boolean) => void;
+  onDecide?: Decide;
+  onOpenFile?: (path: string) => void;
+}) {
+  if (tool.tool === "ask_user") return <QuestionCard tool={tool} onDecide={onDecide} />;
+  return <CallCard tool={tool} onDecide={onDecide} onOpenFile={onOpenFile} />;
+}
+
+function CallCard({
+  tool,
+  onDecide,
+  onOpenFile,
+}: {
+  tool: Tool;
+  onDecide?: Decide;
   onOpenFile?: (path: string) => void;
 }) {
   const waiting = tool.approval?.state === "pending";

@@ -1576,3 +1576,54 @@ async def test_a_compaction_stays_in_the_finished_header() -> None:
     await _say(gateway, "keep going")
 
     assert api.edits[-1][2].split("\n")[0] == "✓ done · ↺ 40 earlier messages summarised"
+
+
+# ── ask_user questions (P62) ─────────────────────────────────────────────────
+async def _start_question() -> tuple[TelegramGateway, FakeApi, FakeApplication, asyncio.Event]:
+    args = {"question": "Which database?", "options": ["SQLite", "Postgres"]}
+    gate = asyncio.Event()
+    application = FakeApplication(
+        events=[
+            event(EventType.RUN_STARTED),
+            event(EventType.TOOL_STARTED, tool="ask_user", tool_call_id="c1", args=args),
+            event(
+                EventType.APPROVAL_REQUIRED,
+                approval_id="q1",
+                tool="ask_user",
+                tool_call_id="c1",
+                args=args,
+            ),
+        ],
+        gate=gate,
+    )
+    gateway, api = _gateway(application)
+    await gateway.handle_update(_message("set it up"))
+    await asyncio.sleep(0.05)
+    return gateway, api, application, gate
+
+
+async def test_a_question_shows_one_button_per_option_and_a_tap_answers_it() -> None:
+    gateway, api, application, gate = await _start_question()
+
+    _, text, keyboard = api.sent[-1]
+    assert "Which database?" in text
+    assert [row[0]["text"] for row in keyboard["inline_keyboard"]] == ["SQLite", "Postgres"]
+    await gateway.handle_update(_callback(keyboard["inline_keyboard"][1][0]["callback_data"]))
+
+    assert application.answers == ["Postgres"] and application.decisions[0][4] is True
+    assert api.edits[-1][2] == "Which database?\nAnswered: Postgres"
+    gate.set()
+    await _settle(gateway)
+
+
+async def test_a_typed_message_answers_the_open_question_not_the_run() -> None:
+    gateway, _, application, gate = await _start_question()
+
+    await gateway.handle_update(_message("DuckDB, please"))
+
+    assert application.answers == ["DuckDB, please"] and application.inputs == []
+    await gateway.handle_update(_message("and add an index"))  # answered: now it is input again
+    assert application.answers == ["DuckDB, please"]
+    assert [m for _, m in application.inputs] == ["and add an index"]
+    gate.set()
+    await _settle(gateway)

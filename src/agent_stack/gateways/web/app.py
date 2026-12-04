@@ -136,6 +136,7 @@ class BranchBody(BaseModel):
 
 class ApprovalBody(BaseModel):
     approve: bool
+    answer: str | None = Field(default=None, max_length=4000)  # an ask_user question's answer
 
 
 class RewindBody(BaseModel):
@@ -788,6 +789,7 @@ def create_app(
                 session_id=run.session_id,
                 principal=principal,
                 approve=body.approve,
+                answer=body.answer,
             )
         except Exception as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)[:200]) from None

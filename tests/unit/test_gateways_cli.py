@@ -188,3 +188,22 @@ async def test_run_once_tells_the_agent_nobody_is_there() -> None:
 
     sent = application.sent[0][0].text
     assert "unattended" in sent and sent.endswith("fix it")
+
+
+def _question_events() -> list[Any]:
+    args = {"question": "Which database?", "options": ["SQLite", "Postgres"]}
+    return [
+        event(EventType.RUN_STARTED),
+        event(EventType.APPROVAL_REQUIRED, approval_id="q1", tool="ask_user", args=args),
+    ]
+
+
+async def test_cli_shows_a_question_and_takes_a_number_text_or_nothing() -> None:
+    for typed, answer in (("2", "Postgres"), ("DuckDB", "DuckDB"), ("", None)):
+        application = FakeApplication(events=_question_events())
+
+        output = await _run_with_input(application, f"go\n{typed}\nexit\n")
+
+        assert "the agent asks: Which database?" in output and "2. Postgres" in output
+        assert application.answers == [answer]
+        assert application.decisions[0][4] is (answer is not None)

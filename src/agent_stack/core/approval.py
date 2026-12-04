@@ -122,6 +122,8 @@ class ApprovalRequest:
     tool_call_id: str
     args: Mapping[str, Any] = field(default_factory=dict)
     status: ApprovalStatus = ApprovalStatus.PENDING
+    #: What the user typed or picked, for an ``ask_user`` question (approved means answered).
+    answer: str | None = None
 
 
 class ApprovalBroker:
@@ -154,7 +156,7 @@ class ApprovalBroker:
         self._waiters[request.id] = asyncio.get_running_loop().create_future()
         return request
 
-    async def wait(self, approval_id: str) -> ApprovalStatus:
+    async def wait(self, approval_id: str) -> ApprovalRequest:
         """Block until the request is decided. A cancelled run marks it ``CANCELLED``.
 
         Either way the request is then forgotten (the run has its answer), so the broker holds
@@ -162,7 +164,8 @@ class ApprovalBroker:
         """
         waiter = self._waiters[approval_id]
         try:
-            return await waiter
+            await waiter
+            return self._requests[approval_id]
         except asyncio.CancelledError:
             request = self._requests[approval_id]
             if request.status is ApprovalStatus.PENDING:
@@ -180,8 +183,11 @@ class ApprovalBroker:
         session_id: str,
         principal: str,
         approve: bool,
+        answer: str | None = None,
     ) -> ApprovalRequest:
-        """Record a decision after checking it belongs to this run, session and principal."""
+        """Record a decision after checking it belongs to this run, session and principal.
+
+        ``answer`` answers an ``ask_user`` question (and counts as approving it)."""
         request = self._requests.get(approval_id)
         if request is None:
             raise ApprovalError(f"unknown approval {approval_id}")
@@ -194,6 +200,7 @@ class ApprovalBroker:
         if request.status is not ApprovalStatus.PENDING:
             raise ApprovalError(f"approval already {request.status.value}")
         request.status = ApprovalStatus.APPROVED if approve else ApprovalStatus.REJECTED
+        request.answer = answer if approve else None
         waiter = self._waiters.get(approval_id)
         if waiter is not None and not waiter.done():
             waiter.set_result(request.status)

@@ -62,6 +62,7 @@ TOOL_NAMES = {
     "web_search": "Web search",
     "web_screenshot": "Screenshot",
     "delegate": "Delegate",
+    "ask_user": "Ask you",
     "remember": "Remember",
     "recall": "Recall",
     "forget": "Forget",
@@ -434,7 +435,8 @@ class Disclosure(Vertical):
             detail = f"([$foreground-muted]{escape(self.detail)}[/])" if self.detail else ""
             main = f"{self._glyph(now)} [bold]{name}[/]{detail}"
         if self.status == "waiting":
-            meta = "[$warning]awaiting approval[/]"
+            waiting = "awaiting your answer" if self.label == "ask_user" else "awaiting approval"
+            meta = f"[$warning]{waiting}[/]"
         elif self.status == "running":
             meta = f"[$foreground-muted]{format_duration(now - self._t0)}[/]"
         elif self.status == "failed":  # never colour alone: the word says it too

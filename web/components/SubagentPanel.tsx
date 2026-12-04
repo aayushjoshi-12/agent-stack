@@ -26,7 +26,7 @@ export function SubagentPanel({
   conn: Conn;
   open: OpenSubagent;
   onOpen: (next: OpenSubagent) => void;
-  onDecide: (tool: Tool, approve: boolean) => void;
+  onDecide: (tool: Tool, approve: boolean, answer?: string) => void;
   onClose: () => void;
   onError: (e: Error) => void;
 }) {

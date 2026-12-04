@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from textual.app import App
 
 from agent_stack.core.events import AgentEvent, EventType
-from agent_stack.gateways.base import Image, MessageEnvelope
+from agent_stack.gateways.base import Image, MessageEnvelope, question_of
 from agent_stack.gateways.tui.chrome import PromptArea, Welcome
 from agent_stack.gateways.tui.render import approval_detail, tool_args_lines, tool_detail
 from agent_stack.gateways.tui.rows import (
@@ -28,7 +28,7 @@ from agent_stack.gateways.tui.rows import (
     SubagentRow,
     UserMessage,
 )
-from agent_stack.gateways.tui.screens import ApprovalScreen
+from agent_stack.gateways.tui.screens import ApprovalScreen, QuestionScreen
 from agent_stack.gateways.tui.subagent import SubagentScreen
 from agent_stack.gateways.tui.tabs import Conversation
 
@@ -177,7 +177,7 @@ class RunsMixin(App[None]):
         detail = approval_detail(tool, event.data.get("args"))
         approval_id = str(event.data.get("approval_id", ""))
 
-        def answer(approved: bool | None) -> None:
+        def answer(approved: bool | str | None) -> None:
             if screen in tab.dialogs:
                 tab.dialogs.remove(screen)
             if not tab.running:
@@ -189,13 +189,18 @@ class RunsMixin(App[None]):
                     session_id=event.session_id,
                     principal=self._principal,
                     approve=bool(approved),
+                    answer=approved if isinstance(approved, str) else None,
                 )
             except Exception as exc:  # a refused decision must not take the UI down
                 self.notify(str(exc), severity="warning")
 
         if tab is not self.tab:
             self._show_tab(tab)  # what is being approved is on screen behind the question
-        screen = ApprovalScreen(tool, detail, str(event.data.get("note", "")))
+        screen: ApprovalScreen | QuestionScreen
+        if tool == "ask_user":  # P62: a question, answered with a choice or typed text
+            screen = QuestionScreen(*question_of(event.data))
+        else:
+            screen = ApprovalScreen(tool, detail, str(event.data.get("note", "")))
         tab.dialogs.append(screen)
         self.push_screen(screen, answer)
         self._refresh_all()
@@ -220,8 +225,11 @@ class RunsMixin(App[None]):
 
     def _close_approval_dialogs(self, tab: Conversation) -> None:
         """Dismiss the tab's open approval dialogs (the run they belonged to is over)."""
-        while self.screen in tab.dialogs:
-            self.screen.dismiss(False)
+        while (screen := self.screen) in tab.dialogs:
+            if isinstance(screen, QuestionScreen):
+                screen.dismiss(None)
+            else:
+                screen.dismiss(False)
         tab.dialogs.clear()
 
     def _on_reasoning(self, tab: Conversation, event: AgentEvent) -> None:

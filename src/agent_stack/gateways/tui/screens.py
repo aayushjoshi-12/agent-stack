@@ -575,3 +575,44 @@ class ApprovalScreen(ModalScreen[bool]):
 
     def action_answer(self, approved: bool) -> None:
         self.dismiss(approved)
+
+
+class QuestionScreen(ModalScreen[str | None]):
+    """The agent's ``ask_user`` question (P62): pick an option or type an answer; Esc skips."""
+
+    BINDINGS: ClassVar[list[Any]] = [Binding("escape", "skip", "skip")]
+
+    def __init__(self, question: str, options: Sequence[str]) -> None:
+        super().__init__()
+        self._question = question
+        self._options = list(options)
+
+    def compose(self):  # type: ignore[no-untyped-def]
+        with Vertical(id="picker-card"):
+            yield Static(
+                f"[bold $primary]The agent asks[/]\n{escape(self._question)}", id="picker-title"
+            )
+            yield OptionList(
+                *(Option(f"{n}. {escape(text)}") for n, text in enumerate(self._options, 1)),
+                id="picker-list",
+            )
+            yield Input(placeholder="or type your own answer", id="question-input")
+            yield Static(
+                "[$foreground-muted]enter choose · tab to type · esc skip[/]", id="picker-foot"
+            )
+
+    def on_mount(self) -> None:
+        if self._options:
+            self.query_one(OptionList).focus()
+        else:
+            self.query_one(Input).focus()
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self.dismiss(self._options[event.option_index])
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.value.strip():
+            self.dismiss(event.value.strip())
+
+    def action_skip(self) -> None:
+        self.dismiss(None)

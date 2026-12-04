@@ -16,7 +16,7 @@ from textual.widgets import Static
 from agent_stack.gateways.base import SessionUsage
 from agent_stack.gateways.tui.chrome import Welcome
 from agent_stack.gateways.tui.rows import AgentMessage, Disclosure, SubagentRow, UserMessage
-from agent_stack.gateways.tui.screens import ApprovalScreen
+from agent_stack.gateways.tui.screens import ApprovalScreen, QuestionScreen
 
 __all__ = ["Conversation", "TabBar"]
 
@@ -36,7 +36,7 @@ class Conversation(VerticalScroll):
         self.outcome = ""  # "" | "done" | "failed" | "cancelled"
         self.elapsed = 0.0
         self.awaiting = 0  # approval requests currently open
-        self.dialogs: list[ApprovalScreen] = []
+        self.dialogs: list[ApprovalScreen | QuestionScreen] = []
         self.queued: list[UserMessage] = []  # sent mid-run, not read by the model yet
         self.tokens = 0  # rough estimate (4 chars a token) until the model reports a size
         self.context = 0  # input tokens of this conversation's last main model call

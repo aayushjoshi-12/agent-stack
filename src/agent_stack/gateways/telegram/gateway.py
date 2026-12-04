@@ -39,6 +39,7 @@ from agent_stack.gateways.base import (
     format_cost,
     make_image,
     model_breakdown,
+    question_of,
     usage_summary,
 )
 from agent_stack.gateways.ratelimit import RateLimiter
@@ -197,6 +198,7 @@ class _Chat:
     listing: list[SessionSummary] = field(default_factory=list)
     tools: list[HistoryItem] = field(default_factory=list)  # snapshot behind the /tools buttons
     approvals: dict[str, tuple[str, str, int, str]] = field(default_factory=dict)
+    questions: dict[str, list[str]] = field(default_factory=dict)  # ask_user id -> its options
     rewind: list[LineTurn] = field(default_factory=list)  # snapshot behind the /rewind buttons
     kept: list[str] = field(default_factory=list)  # memory keys behind the /memories buttons
     editing: tuple[str, int] | None = None  # (suggestion id, its message): the next text edits it
@@ -540,6 +542,8 @@ class TelegramGateway:
             servers = await self._app.mcp_servers()
             lines = [s.line() for s in servers] or ["No MCP servers (add them to .mcp.json)."]
             await self._say(chat, "\n".join(lines))
+        elif chat.busy and (asked := next(reversed(chat.questions), None)) is not None:
+            await self._answer_question(chat, asked, text)  # a typed answer to the open question
         elif chat.busy:
             await self._queue_input(chat, text)
         else:
@@ -1082,6 +1086,13 @@ class TelegramGateway:
         if pending is None:
             await self._api.answer_callback_query(callback_id, "This request is no longer pending.")
             return
+        if verdict.startswith("q"):  # an ask_user option
+            options = chat.questions.get(approval_id, [])
+            index = int(verdict[1:]) if verdict[1:].isdigit() else -1
+            if 0 <= index < len(options):
+                await self._api.answer_callback_query(callback_id, "Answered")
+                await self._answer_question(chat, approval_id, options[index])
+            return
         run_id, session_id, message_id, label = pending
         approved = verdict == "y"
         try:
@@ -1100,6 +1111,24 @@ class TelegramGateway:
         await self._edit(
             chat.chat_id, message_id, f"{'✓ Approved' if approved else '✗ Rejected'}: {label}"
         )
+
+    async def _answer_question(self, chat: _Chat, approval_id: str, answer: str) -> None:
+        """Answer an ``ask_user`` question with a picked option or typed text (P62)."""
+        run_id, session_id, message_id, question = chat.approvals.pop(approval_id)
+        chat.questions.pop(approval_id, None)
+        try:
+            self._app.decide_approval(
+                approval_id,
+                run_id=run_id,
+                session_id=session_id,
+                principal=chat.principal,
+                approve=True,
+                answer=answer,
+            )
+        except Exception as exc:  # the run ended while the question was open
+            await self._say(chat, f"Not answered: {exc}")
+            return
+        await self._edit(chat.chat_id, message_id, f"{question}\nAnswered: {answer}")
 
     async def _on_switch(self, chat: _Chat, callback_id: str, data: str) -> None:
         if chat.busy:
@@ -1254,6 +1283,7 @@ class TelegramGateway:
             await self._say(chat, f"✗ {type(exc).__name__}: {str(exc)[:300]}")
         finally:
             chat.run_id, chat.status_id = None, None
+            chat.questions.clear()  # a later message must not answer a finished run's question
 
     async def _on_event(self, chat: _Chat, event: AgentEvent) -> bool:
         """Render one event; returns True for a terminal event."""
@@ -1349,6 +1379,18 @@ class TelegramGateway:
 
     async def _ask_approval(self, chat: _Chat, event: AgentEvent) -> None:
         approval_id = str(event.data["approval_id"])
+        if event.data.get("tool") == "ask_user":
+            question, options = question_of(event.data)
+            rows = [[_button(o[:60], f"ap:{approval_id}:q{n}")] for n, o in enumerate(options[:8])]
+            message_id = await self._send_html(
+                chat.chat_id,
+                f"<b>{escape_fit(question, 3000)}</b>\n<i>Pick one, or reply with your own answer.</i>",
+                {"inline_keyboard": rows},
+                fallback=f"{question}\nPick one, or reply with your own answer.",
+            )
+            chat.approvals[approval_id] = (event.run_id, event.session_id, message_id, question)
+            chat.questions[approval_id] = options
+            return
         label = _summary(event)
         args = json.dumps(dict(_args(event) or {}), ensure_ascii=False, indent=2, default=str)
         detail = args if len(args) <= 1500 else args[:1499] + "…"

@@ -5,7 +5,7 @@ cold. `git log` has the later truth.
 
 ## State
 
-- Phases P00-P61 built. `make check` (ruff, strict mypy, 1001 pytest, web Biome, tsc and tests) green
+- Phases P00-P62 built. `make check` (ruff, strict mypy, 1012 pytest, web Biome, tsc and tests) green
   on macOS and Linux CI; a Windows CI job runs the Python suite without blocking (not yet green
   there). Optional extras: `--extra browser` (`web_screenshot`), `--extra otel` (tracing).
   Being prepared for public release (`docs/RELEASE.md`).
@@ -49,6 +49,7 @@ cold. `git log` has the later truth.
   `.cmd` programs and process checks handled; a Windows CI job.
 - **Context (P61):** sectioned system prompt; time and todo list after the last message on
   every call; the surface (TUI, web, Telegram) named so replies fit it.
+- **Questions (P62):** the agent asks with `ask_user`; options as buttons, or type an answer.
 - **Web:** replies render as Markdown while they stream; copy and fork icons under replies.
 - **Auto mode:** a Jev "allow" runs when over 50% sure; a "deny" still needs 70%.
 - **Free by default:** main and small model are the free Nemotron Ultra.

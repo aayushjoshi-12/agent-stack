@@ -40,7 +40,8 @@ export type Item =
       truncated: boolean;
       status: ToolStatus;
       error: string | null;
-      approval: { id: string; state: ApprovalState; note?: string } | null;
+      /** `answer` is what the user replied to an ask_user question. */
+      approval: { id: string; state: ApprovalState; note?: string; answer?: string } | null;
       /** What auto mode decided about this call, when it did. */
       auto: { verdict: string; reason: string } | null;
     }
@@ -275,7 +276,9 @@ export function applyEvent(state: LiveState, event: ApiEvent): LiveState {
       const raw = str(d.status);
       const state: ApprovalState = raw === "approved" ? "approved" : raw === "rejected" ? "rejected" : "cancelled";
       const items = updateTool(base.items, event.run_id, str(d.tool_call_id), (t) =>
-        t.approval ? { ...t, approval: { ...t.approval, state } } : t,
+        t.approval
+          ? { ...t, approval: { ...t.approval, state, ...(str(d.answer) ? { answer: str(d.answer) } : {}) } }
+          : t,
       );
       return items ? { ...base, items } : base;
     }

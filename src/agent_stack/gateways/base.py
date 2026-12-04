@@ -313,3 +313,12 @@ class Gateway(Protocol):
     ) -> AsyncIterator[AgentEvent]:
         """Dispatch one message through the Application and stream its events."""
         ...
+
+
+def question_of(data: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """An ``ask_user`` approval's question and options (P62), whatever shape the model sent."""
+    args = data.get("args")
+    args = args if isinstance(args, Mapping) else {}
+    options = args.get("options")
+    choices = [str(o) for o in options] if isinstance(options, list) else []
+    return str(args.get("question", "")), choices

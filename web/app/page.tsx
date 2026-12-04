@@ -590,10 +590,10 @@ export default function Page() {
   }, [conn, live.rootRun, stopping, fail]);
 
   const decide = useCallback(
-    async (tool: Tool, approve: boolean) => {
+    async (tool: Tool, approve: boolean, answer?: string) => {
       if (!conn || !tool.approval) return;
       try {
-        await api.decide(conn, tool.runId, tool.approval.id, approve);
+        await api.decide(conn, tool.runId, tool.approval.id, approve, answer);
       } catch (e) {
         fail(e);
       }
@@ -629,6 +629,13 @@ export default function Page() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT")) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (pendingApproval.tool === "ask_user") {
+        // a question: its option numbers answer it (y and n are not answers)
+        const options = Array.isArray(pendingApproval.args.options) ? pendingApproval.args.options : [];
+        const n = Number(e.key);
+        if (n >= 1 && n <= Math.min(9, options.length)) void decide(pendingApproval, true, String(options[n - 1]));
+        return;
+      }
       if (e.key === "y") void decide(pendingApproval, true);
       if (e.key === "n") void decide(pendingApproval, false);
     };
@@ -919,7 +926,12 @@ export default function Page() {
               switch (item.kind) {
                 case "tool":
                   return (
-                    <ToolCard key={item.key} tool={item} onDecide={(t, a) => void decide(t, a)} onOpenFile={openFile} />
+                    <ToolCard
+                      key={item.key}
+                      tool={item}
+                      onDecide={(t, a, answer) => void decide(t, a, answer)}
+                      onOpenFile={openFile}
+                    />
                   );
                 case "assistant":
                   return (
@@ -1069,7 +1081,7 @@ export default function Page() {
             conn={conn}
             open={subagent}
             onOpen={setSubagent}
-            onDecide={(t, a) => void decide(t, a)}
+            onDecide={(t, a, answer) => void decide(t, a, answer)}
             onClose={() => setSubagent(null)}
             onError={fail}
           />
