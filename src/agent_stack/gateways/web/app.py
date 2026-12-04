@@ -41,7 +41,7 @@ from agent_stack.core.errors import (
     ConfigurationError,
     PersistenceError,
 )
-from agent_stack.core.events import AgentEvent, EventType
+from agent_stack.core.events import TERMINAL_EVENTS, AgentEvent, EventType
 from agent_stack.core.images import Image
 from agent_stack.core.run import Run
 from agent_stack.core.session import Session
@@ -59,7 +59,6 @@ from agent_stack.observability.redact import StreamRedactor, env_secrets
 __all__ = ["WebConfigError", "WebSettings", "create_app", "run_web"]
 
 _MIN_TOKEN = 16
-_TERMINAL_EVENTS = frozenset({EventType.RUN_COMPLETED, EventType.RUN_FAILED})
 _TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
 _POLL_SECONDS = 0.1
 _KEEPALIVE_SECONDS = 15.0
@@ -872,7 +871,7 @@ async def _logged_and_live(
         for event in events:
             seen = event.sequence
             yield _sse(event)
-        if any(e.type in _TERMINAL_EVENTS for e in events):
+        if any(e.type in TERMINAL_EVENTS for e in events):
             return
         run = await application.get_run(run_id)
         if run is not None and str(run.status) in _TERMINAL_STATUSES and not events:

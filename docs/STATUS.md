@@ -5,7 +5,7 @@ cold. `git log` has the later truth.
 
 ## State
 
-- Phases P00-P61 built. `make check` (ruff, strict mypy, pytest, web Biome, tsc and tests) green
+- Phases P00-P61 built. `make check` (ruff, strict mypy, 1001 pytest, web Biome, tsc and tests) green
   on macOS and Linux CI; a Windows CI job runs the Python suite without blocking (not yet green
   there). Optional extras: `--extra browser` (`web_screenshot`), `--extra otel` (tracing).
   Being prepared for public release (`docs/RELEASE.md`).
@@ -180,8 +180,8 @@ Still unverified (do these next):
   `Bash(git:*)`) map to ours; an argument pattern other than `Bash(...)` allows nothing.
 - Tool output shown to the model is scrubbed with `redact(pairs=False)`: known env secrets and
   common key shapes only, so a secret in an unusual shape passes.
-- The `message_index` and `artifacts_index` tables are in the schema and `SqliteIndex` is
-  tested, but the app never writes them (no query has needed them).
+- The `message_index` and `artifacts_index` tables are in the schema, but nothing writes them
+  (no query has needed them; the unused `SqliteIndex` writer was removed on 2026-12-04).
 - `chat_fts` (P32) keeps a copy of message text in `agent.db`; deleting a conversation removes
   its rows. The transcripts stay the source of truth.
 - Two local skills are skipped because their frontmatter name differs from their

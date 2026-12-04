@@ -11,11 +11,9 @@ import time
 from collections import Counter, defaultdict
 from typing import Any
 
-from agent_stack.core.events import AgentEvent, EventType
+from agent_stack.core.events import TERMINAL_EVENTS, AgentEvent, EventType
 
 __all__ = ["Metrics"]
-
-_TERMINAL = (EventType.RUN_COMPLETED, EventType.RUN_FAILED)
 
 
 class Metrics:
@@ -33,7 +31,7 @@ class Metrics:
         if kind is EventType.RUN_STARTED:
             self.counters["runs_started"] += 1
             self._run_started[event.run_id] = now
-        elif kind in _TERMINAL:
+        elif kind in TERMINAL_EVENTS:
             name = "runs_completed" if kind is EventType.RUN_COMPLETED else "runs_failed"
             self.counters[name] += 1
             started = self._run_started.pop(event.run_id, None)

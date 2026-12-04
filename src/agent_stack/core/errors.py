@@ -51,10 +51,6 @@ class WorkspaceEscapeError(ToolError):
     """Raised when a path resolves outside the configured workspace."""
 
 
-class CommandTimeoutError(ToolError):
-    """Raised when a terminal command exceeds its time budget."""
-
-
 class PersistenceError(AgentStackError):
     """Base class for store/persistence failures."""
 
