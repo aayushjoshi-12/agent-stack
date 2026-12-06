@@ -28,10 +28,8 @@ jobs:
         working-directory: web
 
   windows:
-    # The Python suite on Windows (cmd.exe shell, taskkill, CRLF, drive paths). Not blocking
-    # until it has gone green once: it has only been reasoned about, never run there.
+    # The Python suite on Windows (cmd.exe shell, taskkill, CRLF, drive paths, no ":" in names)
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

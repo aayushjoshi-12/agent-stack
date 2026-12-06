@@ -6,8 +6,7 @@ cold. `git log` has the later truth.
 ## State
 
 - Phases P00-P62 built. `make check` (ruff, strict mypy, 1012 pytest, web Biome, tsc and tests) green
-  on macOS and Linux CI; a Windows CI job runs the Python suite without blocking (not yet green
-  there). Optional extras: `--extra browser` (`web_screenshot`), `--extra otel` (tracing).
+  on macOS, Linux CI and Windows CI (the Python suite). Optional extras: `--extra browser` (`web_screenshot`), `--extra otel` (tracing).
   Being prepared for public release (`docs/RELEASE.md`).
 - Run it: `agent-stack` (TUI), `agent-stack serve` (web and Telegram, `docs/DEPLOY.md`),
   `agent-stack chat`, `agent-stack run`. Default model, main and side work:
@@ -46,7 +45,7 @@ cold. `git log` has the later truth.
 - **Deploy (P60):** `agent-stack serve`, `make serve`/`make service`, service files for systemd,
   launchd, Termux and Windows; the web UI is a static export served on the API's port.
 - **Cross-platform:** line endings kept exactly through edits and rewinds; Windows drive paths,
-  `.cmd` programs and process checks handled; a Windows CI job.
+  `.cmd` programs and process checks handled; session folders encode `:`; Windows CI green.
 - **Context (P61):** sectioned system prompt; time and todo list after the last message on
   every call; the surface (TUI, web, Telegram) named so replies fit it.
 - **Questions (P62):** the agent asks with `ask_user`; options as buttons, or type an answer.
