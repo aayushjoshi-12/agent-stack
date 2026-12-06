@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import plistlib
+import shlex
 import sys
 from pathlib import Path
 
@@ -17,7 +18,8 @@ def test_linux_is_a_systemd_user_unit_running_serve_in_the_workspace() -> None:
     assert spec.path.name == "agent-stack.service" and "systemd/user" in spec.path.as_posix()
     assert f"WorkingDirectory={WORK}" in spec.content
     assert f'Environment="AGENT_STACK_WORKSPACE={WORK}"' in spec.content
-    assert f"ExecStart={sys.executable} -m agent_stack serve" in spec.content
+    serve = shlex.join([sys.executable, "-m", "agent_stack", "serve"])  # quoted where it must be
+    assert f"ExecStart={serve}" in spec.content
     assert any("enable-linger" in line for line in spec.enable)
 
 

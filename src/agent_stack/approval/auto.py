@@ -97,7 +97,7 @@ _SENSITIVE_PATH = re.compile(
 )
 _SYSTEM_DIRS = (
     "/etc", "/usr", "/bin", "/sbin", "/System", "/Library", "/boot", "/var/root",
-    "/private/etc", "/private/var/root",
+    "/private/etc", "/private/var/root", "/windows", "/program files", "/programdata",
 )  # fmt: skip
 _READ_ONLY = frozenset(
     [
@@ -274,7 +274,8 @@ def rule_verdict(tool: str, args: Mapping[str, Any], root: Path) -> Advice | Non
     if tool in _PATH_TOOLS:
         full = _resolve(str(args.get("path", ".")), root)
         text = full.as_posix()  # the patterns use /; a Windows path has backslashes
-        if tool in _WRITE_TOOLS and any(text.startswith(d) for d in _SYSTEM_DIRS):
+        rooted = text[len(full.drive) :].lower()  # C:/Windows -> /windows; both are case-blind
+        if tool in _WRITE_TOOLS and any(rooted.startswith(d.lower()) for d in _SYSTEM_DIRS):
             return Advice(Verdict.DENY, "it writes into a system folder")
         if _SENSITIVE_PATH.search(text):
             return Advice(Verdict.ASK, "it touches a credentials, shell or git-config file")

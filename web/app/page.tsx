@@ -644,11 +644,12 @@ export default function Page() {
   }, [pendingApproval, decide]);
 
   // Keep the newest content in view, unless the reader scrolled up to look at something.
+  // Whether they did is read on scroll, before new content lands: measured after it, one big
+  // chunk (a whole reply on a phone) looks like scrolling up and the view stays put.
+  const atBottom = useRef(true);
   useEffect(() => {
     const el = scroller.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-    if (nearBottom) el.scrollTo({ top: el.scrollHeight });
+    if (atBottom.current && el) el.scrollTo({ top: el.scrollHeight });
   }, [live.state.items, history, pendingUser]);
 
   if (!ready) return null;
@@ -834,6 +835,10 @@ export default function Page() {
 
         <div
           ref={scroller}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+          }}
           className="contain min-h-0 flex-1 overflow-y-auto px-4 py-6"
           role="log"
           aria-label="Conversation"

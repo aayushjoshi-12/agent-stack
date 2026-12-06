@@ -18,7 +18,7 @@ from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.session import Session
 from agent_stack.observability import cli
 from agent_stack.persistence.changes import LocalChangeStore
-from agent_stack.persistence.conversation import FileConversationStore
+from agent_stack.persistence.conversation import FileConversationStore, folder_name
 from agent_stack.persistence.event_log import SqliteEventLogStore
 from agent_stack.persistence.gc import StorageCollector
 from agent_stack.persistence.sqlite import SESSION_TABLES, SqliteDatabase, SqliteSessionStore
@@ -91,7 +91,8 @@ async def test_deleting_a_chat_removes_its_subagent_sessions_but_not_its_branch(
 ) -> None:
     await world.chat("chat")
     await world.chat("chat::explorer::new")  # P46 layout: nested folder
-    old_folder = world.folders / "run-chat::explorer::old"  # pre-P46: flat, run-id prefix
+    # pre-P46: flat, run-id prefix
+    old_folder = world.folders / folder_name("run-chat::explorer::old")
     old_folder.mkdir(parents=True)
     await world.chat("run-chat::explorer::old")
     assert (old_folder / "transcript.jsonl").is_file()
