@@ -81,7 +81,7 @@ _COMMANDS = [
     ("ref", "Share this point, or open a shared one: /ref [asref://…]"),
     ("files", "Put this conversation's files in the working folder"),
     ("mode", "Approval mode: /mode auto or /mode ask"),
-    ("model", "Show or switch the model: /model provider:name"),
+    ("model", "Show or switch the model (or auto mode's: /model decision:openrouter:name)"),
     ("compact", "Summarise the conversation to free context: /compact [focus]"),
     ("export", "Send this conversation as a file: /export [md|json]"),
     ("cost", "What this conversation has cost so far"),
@@ -105,7 +105,8 @@ _HELP = (
     "/ref [ref]  make a reference to this point, or open one from another chat\n"
     "/files  put this conversation's files in the working folder\n"
     "/mode [ask|auto]  who approves tool calls: you, or a classifier that asks you when unsure\n"
-    "/model [provider:name]  show the model, or switch it for the next messages\n"
+    "/model [provider:name]  show the model, or switch it for the next messages; "
+    "/model decision:openrouter:name switches auto mode's\n"
     "/compact [focus]  summarise the conversation so far to free context\n"
     "/export [md|json]  this conversation as a file (Markdown by default)\n"
     "/<skill> [request]  run a skill (type / to see them)\n"
@@ -735,14 +736,22 @@ class TelegramGateway:
 
     async def _cmd_model(self, chat: _Chat, argument: str) -> None:
         if not argument.strip():
-            await self._say(chat, f"Model: {self._app.get_model()}.\nSwitch: /model provider:name")
+            await self._say(
+                chat,
+                f"Model: {self._app.get_model()}.\n"
+                f"Auto mode: {self._app.get_auto_model() or 'rules only'}.\n"
+                "Switch: /model provider:name, or /model decision:openrouter:name for auto mode",
+            )
             return
         try:
             now = self._app.set_model(argument)
         except Exception as exc:
             await self._say(chat, f"Cannot switch model: {redact_secrets(str(exc))[:300]}")
             return
-        await self._say(chat, f"Model: {now} (from the next message on).")
+        if now.startswith("decision:"):
+            await self._say(chat, f"Auto mode decides with {now}.")
+        else:
+            await self._say(chat, f"Model: {now} (from the next message on).")
 
     async def _cmd_mode(self, chat: _Chat, argument: str) -> None:
         current = self._app.get_approval_mode()

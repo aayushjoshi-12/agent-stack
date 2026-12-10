@@ -72,7 +72,11 @@ class CommandsMixin(App[None]):
             "ref": ("copy a reference to this point (or /ref <reference> to open one)", None),
             "files": ("put this conversation's files in the folder", self.action_restore_files),
             "mode": ("approval mode: /mode auto or /mode ask", None),
-            "model": ("show or switch the model: /model provider:name", None),
+            "model": (
+                "show or switch the model: /model provider:name, or auto mode's: "
+                "/model decision:openrouter:name",
+                None,
+            ),
             "compact": ("summarise the conversation to free context: /compact [focus]", None),
             "mcp": ("MCP servers: state and tool counts", self.action_show_mcp),
             "memories": (
@@ -279,16 +283,24 @@ class CommandsMixin(App[None]):
         self.notify(f"Exported to {saved}")
 
     def _switch_model(self, wanted: str) -> None:
-        """``/model`` shows the model; ``/model provider:name`` switches it for the next runs."""
+        """``/model`` shows the models; ``/model provider:name`` switches the main one for the next
+        runs, ``/model decision:openrouter:name`` auto mode's."""
         if not wanted:
-            self.notify(f"Model: {self.application.get_model()}. Switch: /model provider:name")
+            self.notify(
+                f"Model: {self.application.get_model()}. "
+                f"Auto mode: {self.application.get_auto_model() or 'rules only'}. "
+                "Switch: /model provider:name or /model decision:openrouter:name"
+            )
             return
         try:
             now = self.application.set_model(wanted)
         except Exception as exc:
             self.notify(f"Cannot switch model: {exc}", severity="error")
             return
-        self.notify(f"Model: {now} (from the next message on)")
+        if now.startswith("decision:"):
+            self.notify(f"Auto mode decides with {now}")
+        else:
+            self.notify(f"Model: {now} (from the next message on)")
         self._refresh_all()
 
     # ── approval mode ─────────────────────────────────────────────────────────

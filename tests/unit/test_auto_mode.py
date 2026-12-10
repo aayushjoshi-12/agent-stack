@@ -18,13 +18,18 @@ from agent_stack.core.approval import (
     ToolPolicy,
     Verdict,
 )
-from agent_stack.core.errors import ApprovalError
+from agent_stack.core.errors import ApprovalError, ConfigurationError
 from agent_stack.core.event_bus import InMemoryEventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.runtime import AgentRuntime
 from agent_stack.core.session import InMemorySessionStore
 from agent_stack.gateways.base import SessionUsage
-from agent_stack.models.decisions import Choice, DecisionModel
+from agent_stack.models.decisions import (
+    Choice,
+    DecisionModel,
+    build_decision_model,
+    is_decision_model,
+)
 from agent_stack.tools.executor import ToolExecutor
 from agent_stack.tools.registry import ToolRegistry
 from tests.fakes import FakeChatModel, FakeToolCallingModel, ai, call
@@ -435,21 +440,25 @@ class FakeDecisions(DecisionModel):
 @pytest.mark.parametrize(
     ("answer", "verdict", "reason"),
     [
-        (Choice("allow", 0.97, 0.00003), Verdict.ALLOW, "[jev] safe to run unasked"),
-        (Choice("deny", 0.92, 0.00003), Verdict.DENY, "[jev] destructive or irreversible"),
-        (Choice("allow", 0.55, 0.00003), Verdict.ALLOW, "[jev] safe to run unasked"),
+        (Choice("allow", 0.97, 0.00003), Verdict.ALLOW, "[jev-latest] safe to run unasked"),
+        (Choice("deny", 0.92, 0.00003), Verdict.DENY, "[jev-latest] destructive or irreversible"),
+        (Choice("allow", 0.55, 0.00003), Verdict.ALLOW, "[jev-latest] safe to run unasked"),
         (
             Choice("allow", 0.5, 0.00003),
             Verdict.ASK,
-            "[jev] unsure: it leaned to allow (50% sure)",
+            "[jev-latest] unsure: it leaned to allow (50% sure)",
         ),
         (
             Choice("deny", 0.6, 0.00003),
             Verdict.ASK,
-            "[jev] unsure: it leaned to deny (60% sure)",
+            "[jev-latest] unsure: it leaned to deny (60% sure)",
         ),
-        (Choice(None, 0.0, 0.00003), Verdict.ASK, "[jev] the decision model gave no verdict"),
-        (RuntimeError("502"), Verdict.ASK, "[jev] the decision model did not answer"),
+        (
+            Choice(None, 0.0, 0.00003),
+            Verdict.ASK,
+            "[jev-latest] the decision model gave no verdict",
+        ),
+        (RuntimeError("502"), Verdict.ASK, "[jev-latest] the decision model did not answer"),
     ],
 )
 async def test_jev_decides_what_the_rules_cannot(
@@ -485,3 +494,31 @@ async def test_the_rules_settle_a_call_without_asking_jev() -> None:
     advice = await approver.advise("run_command", {"command": "ls"}, request="look")
 
     assert advice.verdict is Verdict.ALLOW and jev.asked == [] and approver.calls == 0
+
+
+def test_decision_model_names_carry_their_provider() -> None:
+    assert build_decision_model("decision:openrouter:google/gemini-decision-1", "k").model == (
+        "google/gemini-decision-1"
+    )
+    # The first spelling, decisions:<id>, still means OpenRouter.
+    assert build_decision_model("decisions:~typesafe/jev-latest", "k").model == (
+        "~typesafe/jev-latest"
+    )
+    assert is_decision_model("decision:openrouter:x") and not is_decision_model("openrouter:x")
+    for bad in ("decision:ollama:x", "decision:openrouter:", "decision:x"):
+        with pytest.raises(ConfigurationError, match="decision:openrouter:<model id>"):
+            build_decision_model(bad, "k")
+    with pytest.raises(ConfigurationError, match="OPENROUTER_API_KEY"):
+        build_decision_model("decision:openrouter:x", None)
+
+
+async def test_a_switched_decision_model_decides_and_labels_the_next_call() -> None:
+    approver = AutoApprover(FakeDecisions(Choice("allow", 0.97, 0.0)), ROOT, name="decision:a")
+    gemini = FakeDecisions(Choice("deny", 0.95, 0.0))
+    gemini.model = "google/gemini-decision-1"
+    approver.use("decision:openrouter:google/gemini-decision-1", gemini)
+
+    advice = await approver.advise("run_command", {"command": "chmod -R 777 ."}, request="x")
+
+    assert advice.verdict is Verdict.DENY and advice.reason.startswith("[gemini-decision-1] ")
+    assert approver.name == "decision:openrouter:google/gemini-decision-1" and gemini.asked

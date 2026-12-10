@@ -287,13 +287,25 @@ def rule_verdict(tool: str, args: Mapping[str, Any], root: Path) -> Advice | Non
 class AutoApprover:
     """The advisor used in auto mode."""
 
-    def __init__(self, model: BaseChatModel | DecisionModel | None, workspace: Path) -> None:
+    def __init__(
+        self,
+        model: BaseChatModel | DecisionModel | None,
+        workspace: Path,
+        *,
+        name: str | None = None,
+    ) -> None:
         self._model = model
+        #: The model's name as configured (``decision:openrouter:<id>`` or ``provider:model``).
+        self.name = name
         self._root = workspace
         self._secrets = env_secrets()  # never send a known secret to the classifier's provider
         self.calls = 0  # model calls made, to see what auto mode costs
         self.cost = 0.0  # USD the decision model reported (chat models report theirs elsewhere)
         self.rule_decisions = 0
+
+    def use(self, name: str, model: BaseChatModel | DecisionModel) -> None:
+        """Decide with another model from the next gated call on (``/model decision:...``)."""
+        self.name, self._model = name, model
 
     async def advise(self, tool: str, args: Mapping[str, Any], *, request: str | None) -> Advice:
         settled = rule_verdict(tool, args, self._root)
@@ -304,7 +316,8 @@ class AutoApprover:
             return Advice(Verdict.ASK, "no classifier model is configured")
         self.calls += 1
         if isinstance(self._model, DecisionModel):
-            return _labelled("jev", await self._decide(self._model, tool, args, request))
+            name = self._model.model.rsplit("/", 1)[-1]  # jev-latest, gemini-decision-1
+            return _labelled(name, await self._decide(self._model, tool, args, request))
         return _labelled("model", await self._classify(tool, args, request))
 
     def _brief(self, tool: str, args: Mapping[str, Any], request: str | None) -> str:
@@ -322,7 +335,7 @@ class AutoApprover:
     async def _decide(
         self, model: DecisionModel, tool: str, args: Mapping[str, Any], request: str | None
     ) -> Advice:
-        """Ask the decision model (Jev) to pick the verdict; unsure picks become ask."""
+        """Ask the decision model (Jev, Gemini Decision) to pick the verdict; unsure picks become ask."""
         try:
             picked = await model.choose(
                 self._brief(tool, args, request), _SYSTEM_PROMPT, _VERDICT_OPTIONS

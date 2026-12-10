@@ -1151,8 +1151,13 @@ async def test_model_command_shows_and_switches_the_model() -> None:
     await _say(gateway, "/model")
     await _say(gateway, "/model openrouter:other/model")
     await _say(gateway, "/model nonsense")
+    await _say(gateway, "/model decision:openrouter:google/gemini-decision-1")
     texts = api.texts()
-    assert any("Model: test:model" in t for t in texts)
+    assert any("Model: test:model" in t and "Auto mode: decision:openrouter:" in t for t in texts)
+    assert any(
+        "Auto mode decides with decision:openrouter:google/gemini-decision-1" in t for t in texts
+    )
+    assert application.get_auto_model() == "decision:openrouter:google/gemini-decision-1"
     assert any("Model: openrouter:other/model" in t for t in texts)
     assert any("Cannot switch model" in t for t in texts)
     assert application.get_model() == "openrouter:other/model"

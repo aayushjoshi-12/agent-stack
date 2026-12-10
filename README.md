@@ -49,7 +49,8 @@ The agent runs commands on your machine. Read this before you give it a folder y
 
 - Writes, edits, shell commands, fetches and monitors ask for approval
   (`AGENT_STACK_APPROVAL_TOOLS`). In **auto mode** (the default) rules settle the clear cases,
-  then OpenRouter's Jev decision model judges the rest from your request and the call alone; an
+  then a decision model judges the rest from your request and the call alone (Jev by default;
+  any of OpenRouter's, switched with `/model decision:openrouter:<id>` or the web's picker); an
   allow runs when it is over 50% sure, a deny when 70% sure, and everything else asks you.
 - Anything outside the workspace folder asks first (`AGENT_STACK_EXTERNAL_ACCESS`).
 - Text from files, web pages and tools is treated as data; the system prompt says so, and the
@@ -142,7 +143,7 @@ tool call, so only use it in a container. `docs/BENCHMARKS.md` has small benchma
   `tmp/smoke_tests/`. They ship in `src/agent_stack/skills/builtin/`; a skill of yours with the
   same name wins.
 - **Auto mode** (`shift+tab` in the TUI prompt, `/mode auto`, the header button on the web): see
-  Safety above. Every decision is shown with who made it (rule or Jev) and why.
+  Safety above. Every decision is shown with who made it (a rule or the decision model, by name) and why.
 - **Outside the workspace:** by default (`AGENT_STACK_EXTERNAL_ACCESS=ask`) any tool may reach
   outside the folder, but each such call needs your approval or an auto-mode verdict.
 - `agent-stack resume [id]` continues a conversation; the TUI prints the command when you quit.

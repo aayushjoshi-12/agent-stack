@@ -114,6 +114,9 @@ export default function Page() {
   const [filesDiffer, setFilesDiffer] = useState(false);
   const [skills, setSkills] = useState<SlashCommand[]>([]);
   const [mode, setMode] = useState<string>("ask");
+  // Auto mode's decision model and the ones it can switch to (decision:<provider>:<id> names).
+  const [decider, setDecider] = useState<string | null>(null);
+  const [deciders, setDeciders] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [memories, setMemories] = useState<MemorySuggestion[]>([]);
   /** The turns behind the chat (across forks), and the message whose rewind choices are open. */
@@ -330,6 +333,14 @@ export default function Page() {
       .then((r) => setMode(r.mode))
       .catch(() => undefined);
     api
+      .model(conn)
+      .then((r) => setDecider(r.auto_model))
+      .catch(() => undefined);
+    api
+      .decisionModels(conn)
+      .then(setDeciders)
+      .catch(() => setDeciders([]));
+    api
       .memorySuggestions(conn)
       .then(setMemories)
       .catch(() => setMemories([]));
@@ -388,7 +399,11 @@ export default function Page() {
       { name: "branches", description: "draw this conversation's branches", kind: "builtin" },
       { name: "share", description: "name this point so another chat can open it", kind: "builtin" },
       { name: "mode", description: "approval mode: /mode auto or /mode ask", kind: "builtin" },
-      { name: "model", description: "show or switch the model: /model provider:name", kind: "builtin" },
+      {
+        name: "model",
+        description: "show or switch the model: /model provider:name, or auto mode's: /model decision:openrouter:name",
+        kind: "builtin",
+      },
       {
         name: "compact",
         description: "summarise the conversation to free context: /compact [focus]",
@@ -755,6 +770,30 @@ export default function Page() {
           >
             {mode === "auto" ? "Auto mode" : "Ask mode"}
           </button>
+          {mode === "auto" && decider?.startsWith("decision:") && (
+            <select
+              className="btn hidden max-w-48 truncate md:block"
+              value={decider}
+              aria-label="Auto mode's decision model"
+              title="The decision model auto mode asks when the rules cannot settle a call"
+              onChange={(e) => {
+                if (!conn) return;
+                void api
+                  .setModel(conn, e.target.value)
+                  .then((r) => {
+                    setDecider(r.model);
+                    setNotice(`Auto mode decides with ${r.model}.`);
+                  })
+                  .catch(fail);
+              }}
+            >
+              {(deciders.includes(decider) ? deciders : [decider, ...deciders]).map((d) => (
+                <option key={d} value={d}>
+                  {d.replace(/^decision:openrouter:/, "")}
+                </option>
+              ))}
+            </select>
+          )}
           {activeId && !running && (
             <button
               type="button"
@@ -1009,16 +1048,27 @@ export default function Page() {
                       .catch(fail);
                   } else void toggleMode();
                 } else if (name === "model") {
-                  const switching = argument ? api.setModel(conn, argument) : api.model(conn);
-                  void switching
-                    .then((r) =>
-                      setNotice(
-                        argument
-                          ? `Model: ${r.model} (from the next message on).`
-                          : `Model: ${r.model}. Switch: /model provider:name`,
-                      ),
-                    )
-                    .catch(fail);
+                  if (argument) {
+                    void api
+                      .setModel(conn, argument)
+                      .then((r) => {
+                        if (r.model.startsWith("decision:")) {
+                          setDecider(r.model);
+                          setNotice(`Auto mode decides with ${r.model}.`);
+                        } else setNotice(`Model: ${r.model} (from the next message on).`);
+                      })
+                      .catch(fail);
+                  } else {
+                    void api
+                      .model(conn)
+                      .then((r) =>
+                        setNotice(
+                          `Model: ${r.model}. Auto mode: ${r.auto_model ?? "rules only"}. ` +
+                            "Switch: /model provider:name or /model decision:openrouter:name",
+                        ),
+                      )
+                      .catch(fail);
+                  }
                 } else if (name === "compact" && activeId) {
                   setNotice("Compacting the conversation…");
                   void api

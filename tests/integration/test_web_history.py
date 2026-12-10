@@ -9,8 +9,10 @@ from typing import Any
 import httpx
 import pytest
 
+from agent_stack.approval import AutoApprover
 from agent_stack.gateways.base import MessageEnvelope
 from agent_stack.gateways.web import WebSettings, create_app
+from agent_stack.models.decisions import build_decision_model
 from tests.fakes import FakeChatModel, ai, call
 from tests.integration.test_changes import World, _world
 
@@ -147,12 +149,28 @@ async def test_model_endpoint_switches_the_model_for_the_next_message(
         lambda name, **kw: switched if name == "test:other" else real_build(name, **kw),
     )
     async with client:
-        assert (await client.get("/model", headers=HEADERS)).json() == {"model": "test:model"}
+        assert (await client.get("/model", headers=HEADERS)).json()["model"] == "test:model"
         put = await client.put("/model", json={"model": "test:other"}, headers=HEADERS)
         assert put.json() == {"model": "test:other"} and w.app.get_model() == "test:other"
         bad = await client.put("/model", json={"model": "no-such-provider"}, headers=HEADERS)
         assert bad.status_code == 400 and w.app.get_model() == "test:other"
         assert (await client.get("/model")).status_code == 401
+        # A decision:<provider>:<id> name switches auto mode's decider, not the main model.
+        w.app.auto = AutoApprover(None, tmp_path)
+        w.app.build_decider = lambda name: build_decision_model(name, "test-key")
+        put = await client.put(
+            "/model",
+            json={"model": "decision:openrouter:google/gemini-decision-1"},
+            headers=HEADERS,
+        )
+        assert put.json() == {"model": "decision:openrouter:google/gemini-decision-1"}
+        got = (await client.get("/model", headers=HEADERS)).json()
+        assert got == {
+            "model": "test:other",
+            "auto_model": "decision:openrouter:google/gemini-decision-1",
+        }
+        bad = await client.put("/model", json={"model": "decision:ollama:x"}, headers=HEADERS)
+        assert bad.status_code == 400 and "OpenRouter is the only" in bad.json()["detail"]
     handle = await w.app.send_message(MessageEnvelope(principal="u1", session="s1", text="hi"))
     reply = await handle.result()
     assert reply.content == "answered by the new model"

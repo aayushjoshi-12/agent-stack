@@ -2664,6 +2664,39 @@ picks one or types their own, and the run carries on with that answer.
 
 ---
 
+## Phase 63 — Switch auto mode's decision model ✅
+
+**Goal.** Auto mode can decide with any of OpenRouter's decision ("System One") models, and the
+user can switch between them while the app runs.
+
+**Deliverables**
+- Decision models are named `decision:<provider>:<model>`, for example
+  `decision:openrouter:google/gemini-decision-1`
+  ([ADR 025](decisions/025-decision-models-are-named-with-their-provider.md)). OpenRouter is the
+  only provider so far. The old `decisions:<id>` still reads as OpenRouter. The default is
+  `decision:openrouter:~typesafe/jev-latest`.
+- `/model decision:...` switches auto mode's model from its next gated call on, in every gateway
+  (`Application.set_model`). `/model` with no argument shows both models.
+- Web: `GET /model` adds `auto_model`; `GET /decision-models` lists OpenRouter's; a picker beside
+  the Auto mode button (hidden on phones, where `/model` works).
+- Each verdict is labelled with the model that gave it (`[gemini-decision-1]`), not `[jev]`.
+
+**Acceptance**
+- Unit tests: name parsing and refusals, a switched model judges and labels the next call,
+  the web endpoint routes a `decision:` name, and Telegram shows and switches it.
+- Real deps (`tmp/smoke_tests/P63-switch-decision-model.py`): in the built web UI the picker
+  listed 48 models, and picking Gemini Decision switched the decider. `/model decision:...`
+  switched it again and the picker followed. `decision:ollama:...` was refused. A real run
+  (Nemotron free) then had its `run_command` call allowed by `[gemini-decision-1]`.
+- A probe of every OpenRouter decision model: 42 of 47 answered the verdict question unchanged.
+- Screenshots checked: the picker after a switch, and the refusal notice.
+- Not verified live: the TUI and Telegram `/model decision:...` (unit tests only).
+
+**Built.** `models/decisions.py`, `approval/auto.py`, `app/{application,bootstrap,config}.py`,
+`gateways/{tui/commands,telegram/gateway,web/app}.py`, `web/app/page.tsx`, `web/lib/api.ts`.
+
+---
+
 ---
 
 # Appendix A — Target file tree

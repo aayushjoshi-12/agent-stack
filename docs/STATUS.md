@@ -27,14 +27,14 @@ cold. `git log` has the later truth.
 | Live interaction | 33, 45 | messages queued into a working run (take back to edit/cancel); tokens stream to the web UI and TUI (`assistant.delta`, live-only, never logged) |
 | TUI | 33, 34 | tabs (each runs on its own), sidebar with one context meter, model, mode; split into modules by concern |
 | Tools | 35, 38, 43, 52 | per-call timeout (`AGENT_STACK_TOOL_TIMEOUT`); `web_screenshot` (Playwright); MCP servers from `.mcp.json` as `mcp__<server>__<tool>`, restarted after a lost connection, tool list refreshed on `list_changed`, closed by every gateway on exit |
-| Models | 36, 37, 44, 51 | auto-mode verdicts from Jev's decisions endpoint (a chat model via `with_structured_output` still works); prompt-cache breakpoints (Claude, Qwen; others cache by themselves); images in (by reference under `artifacts/`, ADR 019); transient errors (429, 5xx, timeouts) retried by the runtime with backoff and Retry-After, then `AGENT_STACK_FALLBACK_MODEL` (`model.retry` event shown in every gateway) |
+| Models | 36, 37, 44, 51 | auto-mode verdicts from a decision model (`decision:openrouter:<id>`, Jev by default, switched with `/model` or the web's picker; a chat model via `with_structured_output` still works); prompt-cache breakpoints (Claude, Qwen; others cache by themselves); images in (by reference under `artifacts/`, ADR 019); transient errors (429, 5xx, timeouts) retried by the runtime with backoff and Retry-After, then `AGENT_STACK_FALLBACK_MODEL` (`model.retry` event shown in every gateway) |
 | Gateways (more) | 39, 40, 41 | web rewind from any message; per-principal rate limits (429 / slow down); `/export md\|json` everywhere |
 
 ## Since the phases (unphased work, all in `git log`)
 
 - **History:** rewind (code, conversation or both), fork, switch files, branch tree, `asref://`
   references, tools to find/read/ask/fork old chats; in every gateway.
-- **Auto mode** (default): rules, then the Jev classifier, then you. The classifier sees a
+- **Auto mode** (default): rules, then the decision model (Jev by default), then you. The classifier sees a
   redacted request and call only. Audit fixes on 2026-11-25 closed rule bypasses, kept monitor
   notes out of its view, and redacted Telegram tool arguments and errors.
 - **`/model`** switches the main model for the next runs (TUI, Telegram, web, until restart).
@@ -50,7 +50,8 @@ cold. `git log` has the later truth.
   every call; the surface (TUI, web, Telegram) named so replies fit it.
 - **Questions (P62):** the agent asks with `ask_user`; options as buttons, or type an answer.
 - **Web:** replies render as Markdown while they stream; copy and fork icons under replies.
-- **Auto mode:** a Jev "allow" runs when over 50% sure; a "deny" still needs 70%.
+- **Auto mode:** a decision model's "allow" runs when over 50% sure; a "deny" still needs 70%. The cut-offs were
+  tuned on Jev; other decision models' confidences are not comparable, so they may need retuning.
 - **Free by default:** main and small model are the free Nemotron Ultra.
 
 ## Context engineering (where it stands)

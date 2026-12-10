@@ -112,7 +112,13 @@ class FakeApplication:
     def get_model(self) -> str:
         return getattr(self, "model", "test:model")
 
+    def get_auto_model(self) -> str | None:
+        return getattr(self, "auto_model", "decision:openrouter:~typesafe/jev-latest")
+
     def set_model(self, name: str) -> str:
+        if name.startswith("decision:"):
+            self.auto_model = name
+            return name
         if ":" not in name:
             raise ValueError(f"Failed to build model {name!r}")
         self.model = name

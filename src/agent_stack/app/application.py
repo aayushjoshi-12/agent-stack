@@ -15,7 +15,7 @@ import contextlib
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Collection, Coroutine, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,12 +47,17 @@ from agent_stack.app.timeline import MERGE_HEADER, Timeline, merge_note_text
 from agent_stack.app.timeline import LineTurn as LineTurn  # re-exported for gateways
 from agent_stack.app.timeline import parse_ref as parse_ref
 from agent_stack.app.timeline import render_diff as render_diff
+from agent_stack.approval import AutoApprover
 from agent_stack.core.agent import Agent
 from agent_stack.core.approval import APPROVAL_MODES, ApprovalBroker, ApprovalMode
 from agent_stack.core.changes import ChangeStore
 from agent_stack.core.changes import FileDiff as FileDiff  # re-exported for gateways
 from agent_stack.core.context import COMPACTION_HEADER
-from agent_stack.core.errors import BudgetExceededError, SessionVersionConflictError
+from agent_stack.core.errors import (
+    BudgetExceededError,
+    ConfigurationError,
+    SessionVersionConflictError,
+)
 from agent_stack.core.event_bus import EventBus
 from agent_stack.core.events import AgentEvent, EventType
 from agent_stack.core.factory import AgentFactory
@@ -71,6 +76,11 @@ from agent_stack.gateways.base import (
 from agent_stack.memory.models import MemoryItem
 from agent_stack.memory.store import MemoryStore
 from agent_stack.memory.suggestions import MemorySuggester, MemorySuggestion, clean_key
+from agent_stack.models.decisions import (
+    DecisionModel,
+    is_decision_model,
+    openrouter_decision_models,
+)
 from agent_stack.monitor import MonitorService
 from agent_stack.observability.metrics import Metrics
 from agent_stack.observability.redact import env_secrets, redact
@@ -107,6 +117,10 @@ class Application:
     monitors: MonitorService | None = None
     #: Who answers a gated tool call first: you (``ask``) or the auto-mode classifier (``auto``).
     approval_mode: ApprovalMode | None = None
+    #: Auto mode's advisor, whose decision model ``/model decision:...`` switches.
+    auto: AutoApprover | None = None
+    #: Builds a ``decision:<provider>:<id>`` model with its key (raises ConfigurationError).
+    build_decider: Callable[[str], DecisionModel] | None = None
     #: The skills a user can invoke by typing ``/name``.
     skills: SkillRegistry | None = None
     #: Ranked full-text search over every conversation (``find_chats``); None: no search.
@@ -335,13 +349,28 @@ class Application:
         """The main agent's model, as ``provider:model``."""
         return self.agent.model
 
+    def get_auto_model(self) -> str | None:
+        """The model auto mode decides with, as configured; ``None``: rules only."""
+        return self.auto.name if self.auto is not None else None
+
+    async def decision_models(self) -> list[str]:
+        """Every decision model ``/model`` can switch auto mode to, as ``decision:...`` names."""
+        return await openrouter_decision_models()
+
     def set_model(self, name: str) -> str:
         """Switch the main agent's model for runs started from now on (until a restart).
 
-        Raises :class:`~agent_stack.core.errors.ConfigurationError` for a name no provider takes;
-        the current model then stays. Runs already going finish on the model they started with.
+        A ``decision:<provider>:<model>`` name switches auto mode's decision model instead, from
+        its next gated call on. Raises :class:`~agent_stack.core.errors.ConfigurationError` for a
+        name no provider takes; the current model then stays. Runs already going finish on the
+        model they started with.
         """
         name = name.strip()
+        if is_decision_model(name):
+            if self.auto is None or self.build_decider is None:
+                raise ConfigurationError("this application has no auto mode")
+            self.auto.use(name, self.build_decider(name))
+            return name
         if name and name != self.agent.model:
             agent = replace(self.agent, model=name)
             self.run_manager.use_runtime(self.factory.create(agent))

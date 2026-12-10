@@ -27,8 +27,7 @@ from agent_stack.memory import MemoryIndex, memory_tools
 from agent_stack.memory.ideas import IdeaInbox, idea_tools
 from agent_stack.memory.store import SqliteMemoryStore
 from agent_stack.memory.suggestions import MemorySuggester, SuggestionStore
-from agent_stack.models.decisions import PREFIX as DECISIONS
-from agent_stack.models.decisions import DecisionModel, build_decision_model
+from agent_stack.models.decisions import DecisionModel, build_decision_model, is_decision_model
 from agent_stack.models.factory import build_model
 from agent_stack.monitor import MonitorService, monitor_tools
 from agent_stack.observability.audit import AuditLogger, audit_log_path
@@ -172,13 +171,18 @@ _READ_ONLY_TOOLS = frozenset({"list_directory", "read_file", "search_files", "gr
 
 
 def _auto_model(name: str | None) -> BaseChatModel | DecisionModel | None:
-    """Auto mode's decider: a decision model (``decisions:<id>``, Jev) or a chat model."""
-    if name is None or not name.startswith(DECISIONS):
+    """Auto mode's decider: a decision model (``decision:openrouter:<id>``) or a chat model."""
+    if name is None or not is_decision_model(name):
         return _optional_model(name)
     try:
-        return build_decision_model(name, os.environ.get("OPENROUTER_API_KEY"))
+        return _decider(name)
     except ConfigurationError:  # no key: auto mode falls back to the rules and asking
         return None
+
+
+def _decider(name: str) -> DecisionModel:
+    """A ``decision:<provider>:<id>`` model, with its provider's key; raises when it cannot."""
+    return build_decision_model(name, os.environ.get("OPENROUTER_API_KEY"))
 
 
 def _optional_model(name: str | None) -> BaseChatModel | None:
@@ -375,6 +379,7 @@ def build_application(config: AppConfig | None = None) -> Application:
     )
     approvals = ApprovalBroker()
     approval_mode = ApprovalMode(resolved.approval_mode)
+    auto = AutoApprover(_auto_model(resolved.auto_model), workspace, name=resolved.auto_model)
     factory = AgentFactory(
         session_store=session_store,
         event_bus=event_bus,
@@ -383,7 +388,7 @@ def build_application(config: AppConfig | None = None) -> Application:
         system_parts=composer,
         approvals=approvals,
         artifacts=artifacts,
-        advisor=AutoApprover(_auto_model(resolved.auto_model), workspace),
+        advisor=auto,
         approval_mode=approval_mode,
         workspace_root=workspace,
     )
@@ -412,6 +417,8 @@ def build_application(config: AppConfig | None = None) -> Application:
         summary_model=side,
         monitors=monitors,
         approval_mode=approval_mode,
+        auto=auto,
+        build_decider=_decider,
         skills=skills,
         chat_index=ChatSearchIndex(db, conversation),
         mcp=mcp,

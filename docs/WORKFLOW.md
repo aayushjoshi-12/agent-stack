@@ -159,6 +159,7 @@ A phase may start only when every phase it depends on has passed its acceptance 
 | P60 Serve and deploy | P24, P25, P59 |
 | P61 Context engineering and the system prompt | P16, P31, P59 |
 | P62 The agent asks the user, with options | P26, P61 |
+| P63 Switch auto mode's decision model | P36, P44 |
 
 ---
 

@@ -158,11 +158,13 @@ class AppConfig:
     #: it is unsure). Switchable while running. ``AGENT_STACK_APPROVAL_MODE``.
     approval_mode: str = "auto"
     #: What decides a gated call in auto mode when the built-in rules cannot
-    #: (``AGENT_STACK_AUTO_MODEL``). ``decisions:<id>`` is an OpenRouter decision model: Jev picks
-    #: allow, deny or ask in about half a second for a few thousandths of a cent. A chat model
-    #: (``provider:model``) also works, through structured output. ``off``: rules only, the rest
-    #: is asked.
-    auto_model: str | None = "decisions:~typesafe/jev-latest"
+    #: (``AGENT_STACK_AUTO_MODEL``; switch it while running with ``/model decision:...``).
+    #: ``decision:openrouter:<id>`` is one of OpenRouter's decision models, which all take the
+    #: same question: Jev (the default) picks allow, deny or ask in about a second for a few
+    #: thousandths of a cent; ``decision:openrouter:google/gemini-decision-1`` is a little more
+    #: decisive. A chat model (``provider:model``) also works, through structured output.
+    #: ``off``: rules only, the rest is asked.
+    auto_model: str | None = "decision:openrouter:~typesafe/jev-latest"
     #: Per-conversation spend cap in USD; a conversation at or over it starts no further run.
     #: ``None`` (the default) means no cap.
     budget_usd: float | None = None

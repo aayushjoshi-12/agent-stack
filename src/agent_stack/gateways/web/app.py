@@ -471,8 +471,16 @@ def create_app(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
 
     @api.get("/model", dependencies=auth)
-    async def get_model() -> dict[str, str]:
-        return {"model": application.get_model()}
+    async def get_model() -> dict[str, str | None]:
+        return {"model": application.get_model(), "auto_model": application.get_auto_model()}
+
+    @api.get("/decision-models", dependencies=auth)
+    async def decision_models() -> list[str]:
+        """What auto mode can decide with (``decision:...`` names) for the picker."""
+        try:
+            return await application.decision_models()
+        except Exception as exc:  # OpenRouter unreachable: the picker shows only the current one
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, type(exc).__name__) from None
 
     @api.get("/mcp", dependencies=auth)
     async def mcp_servers() -> list[dict[str, Any]]:

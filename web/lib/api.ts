@@ -181,7 +181,8 @@ export const api = {
   approvalMode: (c: Conn) => call<{ mode: string; modes: string[] }>(c, "/approval-mode"),
   setApprovalMode: (c: Conn, mode: string) =>
     call<{ mode: string }>(c, "/approval-mode", { method: "PUT", body: JSON.stringify({ mode }) }),
-  model: (c: Conn) => call<{ model: string }>(c, "/model"),
+  model: (c: Conn) => call<{ model: string; auto_model: string | null }>(c, "/model"),
+  decisionModels: (c: Conn) => call<string[]>(c, "/decision-models"),
   setModel: (c: Conn, model: string) =>
     call<{ model: string }>(c, "/model", { method: "PUT", body: JSON.stringify({ model }) }),
   compact: (c: Conn, id: string, focus: string) =>
